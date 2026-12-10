@@ -7,9 +7,7 @@ export default function Welcome({ onDone }: { onDone: () => void }) {
   return (
     <div className="pt-safe flex min-h-full flex-col bg-primary text-white">
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-6 py-10">
-        <div className="mb-8 flex h-20 w-20 items-center justify-center rounded-[24px] bg-white text-[34px] font-extrabold tracking-tighter text-primary shadow-lg" aria-hidden>
-          P$
-        </div>
+        <img src="/logo.png" alt="" width={96} height={96} className="mb-8 h-24 w-24 rounded-[26px] shadow-lg" />
         <h1 className="text-[40px] leading-tight font-extrabold">Welcome to PayUp</h1>
         <p className="mt-2 text-[17px] text-blue-100">Split costs with friends. No ads, no sign-up, every feature free.</p>
         <form

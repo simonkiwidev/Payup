@@ -16,13 +16,13 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      includeAssets: ['favicon-32.png', 'favicon-48.png', 'apple-touch-icon.png', 'logo.png'],
       manifest: {
         name: 'PayUp',
         short_name: 'PayUp',
         description: 'Split group expenses. No ads, no sign-up, every feature free.',
         theme_color: '#2563EB',
-        background_color: '#2563EB',
+        background_color: '#E1E8D8', // matches the icon artwork for the launch screen
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
@@ -35,6 +35,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // the big icons are only fetched by the OS at install time
+        globIgnores: ['**/pwa-512.png', '**/pwa-maskable-512.png'],
         navigateFallback: '/index.html',
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },

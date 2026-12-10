@@ -44,7 +44,7 @@ node scripts/e2e.mjs     # end-to-end run of the manual test script below (needs
 npm run build            # type-check + production build
 ```
 
-`npm run icons` regenerates the PNG app icons with Playwright.
+`npm run icons` regenerates the app icons and favicons from `assets/icon-source.jpg` (needs Python with Pillow).
 
 ## 2. Firebase setup
 
@@ -88,7 +88,7 @@ Run through this in a browser (it's also automated in `scripts/e2e.mjs`, which p
 6. Open the invite link (Group settings → Share link / Copy / QR) in a private window, claim "Alex", add an expense, and see it appear live on the first device.
 7. Go offline, add an expense (the "Offline – changes will sync" banner shows), go back online, and it syncs.
 
-Install check: open the deployed site in Safari on iPhone → Share → Add to Home Screen. It opens full screen with the blue "P$" icon.
+Install check: open the deployed site in Safari on iPhone → Share → Add to Home Screen. It opens full screen with the PayUp hands-and-coin icon.
 
 ## 5. How it works
 
