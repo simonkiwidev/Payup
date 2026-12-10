@@ -21,11 +21,10 @@ Stack: React 19 + TypeScript + Vite, Tailwind CSS 4, lucide-react, React Router,
 
 ```bash
 npm install
-cp .env.example .env      # then fill in the VITE_FIREBASE_* values
-npm run dev
+npm run dev               # uses PayUp's Firebase project (config is in src/lib/firebase.ts)
 ```
 
-The Firebase values come from Firebase console → Project settings → Your apps → Web app.
+The Firebase web config for project `payup-96c04` is built into `src/lib/firebase.ts`. It isn't secret (browsers download it); the security rules protect the data. To use a different Firebase project, set the `VITE_FIREBASE_*` variables from `.env.example`.
 
 ### Try it without a Firebase project (local emulators)
 
@@ -70,7 +69,7 @@ npm run build            # type-check + production build
 
 1. Cloudflare dashboard → Workers & Pages → Create → Pages → Connect to Git → pick the `payup` repo.
 2. Build command: `npm run build`. Build output directory: `dist`.
-3. Environment variables (Production and Preview): `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`. Optionally `NODE_VERSION=22` (also set by `.nvmrc`).
+3. Environment variables: none needed (the Firebase config is built in). Optionally `NODE_VERSION=22` (also set by `.nvmrc`).
 4. Deploy. `public/_redirects` (`/* /index.html 200`) makes deep links like `/join/...` work.
 5. Add the `*.pages.dev` domain to Firebase authorized domains (step 2.6 above).
 

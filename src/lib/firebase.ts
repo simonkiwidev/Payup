@@ -10,13 +10,25 @@ import {
 
 const env = import.meta.env;
 
+// PayUp's Firebase web config. These values are public by design (every browser downloads
+// them); access to data is controlled by firestore.rules. VITE_FIREBASE_* env vars override
+// them, e.g. to point a fork at another project or the emulators at a demo project.
+const DEFAULTS = {
+  apiKey: 'AIzaSyDNSRbHToHBSJL4cyMwFXrBqgsxMoBUTUc',
+  authDomain: 'payup-96c04.firebaseapp.com',
+  projectId: 'payup-96c04',
+  storageBucket: 'payup-96c04.firebasestorage.app',
+  messagingSenderId: '1047840204548',
+  appId: '1:1047840204548:web:bd211d26ae5e8654e49251',
+};
+
 const config = {
-  apiKey: env.VITE_FIREBASE_API_KEY,
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: env.VITE_FIREBASE_APP_ID,
+  apiKey: env.VITE_FIREBASE_API_KEY || DEFAULTS.apiKey,
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || DEFAULTS.authDomain,
+  projectId: env.VITE_FIREBASE_PROJECT_ID || DEFAULTS.projectId,
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || DEFAULTS.storageBucket,
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || DEFAULTS.messagingSenderId,
+  appId: env.VITE_FIREBASE_APP_ID || DEFAULTS.appId,
 };
 
 const useEmulator = env.VITE_USE_EMULATOR === 'true';
