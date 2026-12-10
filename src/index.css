@@ -58,36 +58,40 @@
   --color-owe-bar: var(--c-owe-bar);
 }
 
-html,
-body,
-#root {
-  height: 100%;
+/* base element styles live in the base layer so Tailwind utilities (text-*, outline-*) can override them */
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    background: var(--c-bg);
+    color: var(--c-text);
+    font-size: 15px;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+  input,
+  textarea,
+  select,
+  button {
+    font: inherit;
+    color: inherit;
+  }
+  /* iOS zooms inputs smaller than 16px */
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+  :focus-visible {
+    outline: 3px solid var(--c-primary);
+    outline-offset: 2px;
+  }
 }
-body {
-  background: var(--c-bg);
-  color: var(--c-text);
-  font-size: 15px;
-  -webkit-font-smoothing: antialiased;
-  -webkit-tap-highlight-color: transparent;
-  overscroll-behavior-y: none;
-}
-input,
-textarea,
-select,
-button {
-  font: inherit;
-  color: inherit;
-}
-/* iOS zooms inputs smaller than 16px */
-input,
-textarea,
-select {
-  font-size: max(16px, 1em);
-}
-:focus-visible {
-  outline: 3px solid var(--c-primary);
-  outline-offset: 2px;
-}
+
 .tabular {
   font-variant-numeric: tabular-nums;
 }

@@ -68,7 +68,8 @@ function Shell() {
 
   const unread = useUnreadCount();
 
-  if (!name) return <Welcome onDone={() => force((n) => n + 1)} />;
+  // a group link goes straight to "Which one are you?"; the name comes from who they pick
+  if (!name && !loc.pathname.startsWith('/join/')) return <Welcome onDone={() => force((n) => n + 1)} />;
 
   const tabRoot = loc.pathname === '/' || loc.pathname === '/activity' || loc.pathname === '/settings';
 

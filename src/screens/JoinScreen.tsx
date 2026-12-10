@@ -57,6 +57,7 @@ export default function JoinScreen() {
   }
 
   const pick = (memberId: string) => {
+    if (!prefs.getName()) prefs.setName(members.find((m) => m.id === memberId)?.name ?? '');
     claimMember(group, members, memberId, true);
     nav(`/g/${group.id}`, { replace: true });
   };
@@ -65,7 +66,7 @@ export default function JoinScreen() {
     <Screen className="anim-sheet">
       <Header back="/" title={`${group.emoji} ${group.name}`} subtitle={`${members.filter((m) => m.active).length} members`} />
       <h2 className="px-5 pt-2 text-[26px] font-extrabold">Which one are you?</h2>
-      <p className="px-5 pb-3 text-ink2">Tap your name. This only links this device; nobody needs an account.</p>
+      <p className="px-5 pb-3 text-ink2">Tap your name to see the group from your side: what you owe, what you're owed and every expense. No account needed.</p>
       <ul className="card mx-4 divide-y divide-line">
         {members.filter((m) => m.active).map((m) => (
           <li key={m.id}>
@@ -87,6 +88,7 @@ export default function JoinScreen() {
         onSubmit={(e) => {
           e.preventDefault();
           if (!newName.trim()) return;
+          if (!prefs.getName()) prefs.setName(newName);
           addMember(group.id, newName, members.length, null, true);
           nav(`/g/${group.id}`, { replace: true });
         }}

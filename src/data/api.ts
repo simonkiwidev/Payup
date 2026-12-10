@@ -315,7 +315,7 @@ export async function restoreMembership(groupId: string, inviteCode: string, mem
 
 /** Save my payment details on this device and on every member I am in all my groups. */
 export function saveMyPaymentDetails(details: PaymentDetail[], mine: { groupId: string; memberId: string }[]) {
-  const clean = details.filter((d) => d.value.trim()).map((d) => ({ ...d, method: d.method.trim(), value: d.value.trim(), currency: d.currency || '' }));
+  const clean = details.filter((d) => d.value.trim()).map((d) => ({ ...d, method: d.method.trim() || 'Other', value: d.value.trim(), currency: d.currency || '', accountName: d.accountName?.trim() ?? '' }));
   prefs.setPaymentDetails(clean);
   if (mine.length === 0) return;
   const b = writeBatch(db);

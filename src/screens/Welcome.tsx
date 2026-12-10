@@ -5,11 +5,16 @@ import { EmailSheet, GoogleLogo } from '../components/AccountCard';
 import { useToast } from '../components/toast';
 import { signInWithGoogle } from '../data/account';
 import { auth } from '../lib/firebase';
+import { PaymentDetailsEditor } from '../components/PaymentDetailsEditor';
+import { saveMyPaymentDetails } from '../data/api';
+import type { PaymentDetail } from '../lib/types';
 
 export default function Welcome({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState('');
   const [emailOpen, setEmailOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<'name' | 'pay'>('name');
+  const [details, setDetails] = useState<PaymentDetail[]>([]);
   const toast = useToast();
   const finish = (r: Awaited<ReturnType<typeof signInWithGoogle>>) => {
     if (!r.ok) return toast(r.error, undefined, 'error');
@@ -18,6 +23,35 @@ export default function Welcome({ onDone }: { onDone: () => void }) {
     toast('Signed in');
     onDone();
   };
+  if (step === 'pay') {
+    const finishPay = (save: boolean) => {
+      if (save) saveMyPaymentDetails(details, []);
+      prefs.setName(name);
+      onDone();
+    };
+    const filled = details.some((d) => d.value.trim());
+    return (
+      <div className="pt-safe flex min-h-full flex-col bg-primary">
+        <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-8">
+          <div className="card p-5">
+            <p className="text-[13px] font-bold tracking-wide text-ink2 uppercase">Optional</p>
+            <h1 className="mt-1 text-[26px] leading-tight font-extrabold">How do friends pay you back, {name.trim()}?</h1>
+            <p className="mt-2 mb-4 text-ink2">Add PayNow, Wise, a bank account or anything else. It's shown when someone settles up with you, so they don't have to ask. You can change it any time in Settings.</p>
+            <PaymentDetailsEditor value={details} onChange={setDetails} />
+            <div className="mt-5 flex flex-col gap-2">
+              <Button block onClick={() => finishPay(true)} disabled={!filled}>
+                Save and continue
+              </Button>
+              <Button block variant="ghost" onClick={() => finishPay(false)}>
+                Skip for now
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="pt-safe flex min-h-full flex-col bg-primary text-white">
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-6 py-10">
@@ -29,8 +63,7 @@ export default function Welcome({ onDone }: { onDone: () => void }) {
           onSubmit={(e) => {
             e.preventDefault();
             if (!name.trim()) return;
-            prefs.setName(name);
-            onDone();
+            setStep('pay');
           }}
         >
           <label htmlFor="welcome-name" className="mb-2 block text-[17px] font-semibold">
@@ -39,7 +72,7 @@ export default function Welcome({ onDone }: { onDone: () => void }) {
           <input id="welcome-name" autoFocus autoComplete="given-name" className={inputCls + ' text-ink'} placeholder="e.g. Simon" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
           <p className="mt-2 text-[14px] text-blue-100">Friends will see this name in your groups.</p>
           <Button type="submit" block className="mt-6 bg-white !text-primary" disabled={!name.trim()}>
-            Get started
+            Continue
           </Button>
         </form>
         <div className="mt-10 border-t border-white/30 pt-6">

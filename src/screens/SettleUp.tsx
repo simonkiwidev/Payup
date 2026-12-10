@@ -143,6 +143,7 @@ function SettleUpInner({ groupId }: { groupId: string }) {
                           <span className="min-w-0 flex-1 text-[15px]">
                             <b>{d.method || 'Pay'}</b>
                             {d.currency && <span className="text-[13px]"> ({d.currency})</span>}: <span className="break-all select-all">{d.value}</span>
+                            {d.accountName && <span className="text-ink2"> ({d.accountName})</span>}
                           </span>
                           <button type="button" onClick={() => copy(d.value)} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full" aria-label={`Copy ${d.method} details`}>
                             <Copy size={18} aria-hidden />

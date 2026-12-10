@@ -1,4 +1,4 @@
-import { BarChart3, Download, HandCoins, Plus, Scale, Search, Settings, X } from 'lucide-react';
+import { BarChart3, Download, HandCoins, Plus, Scale, Search, Settings, Share2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ExpenseRow } from '../components/ExpenseRow';
@@ -14,7 +14,7 @@ import { buildCsv } from '../lib/csv';
 import { formatMonthKey, monthKey } from '../lib/dates';
 import { formatMoney, toDecimalString } from '../lib/money';
 import { prefs } from '../lib/prefs';
-import { shareFile } from '../lib/share';
+import { shareFile, shareText } from '../lib/share';
 import { usePrefs } from '../lib/usePrefs';
 import { useRate } from '../lib/useRate';
 import { toSettle } from '../lib/settle';
@@ -62,6 +62,14 @@ export default function GroupScreen() {
 
   const nameOf = (id: string) => members.find((m) => m.id === id)?.name ?? '?';
   const filterMember = memberFilter ? members.find((m) => m.id === memberFilter) : null;
+
+  const shareLink = async () => {
+    const link = `${location.origin}/join/${group.id}?code=${group.inviteCode}`;
+    const r = await shareText(`${group.emoji} ${group.name} on PayUp: tap the link, pick your name, and see what you owe or are owed.`, `${group.name} on PayUp`, link);
+    if (r === 'copied') toast('Link copied – paste it in WhatsApp or any chat');
+    else if (r === 'failed') toast("Couldn't share the link", undefined, 'error');
+  };
+  const notJoined = members.filter((m) => m.active && !m.claimedBy);
 
   const exportCsv = async () => {
     const csv = buildCsv(group, members, expenses);
@@ -118,12 +126,27 @@ export default function GroupScreen() {
 
         <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 py-3">
           <ActionChip to={`/g/${group.id}/settle`} icon={<HandCoins size={18} />} label="Settle up" primary />
+          <button type="button" onClick={shareLink} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-surface px-4 font-semibold ring-1 ring-line">
+            <Share2 size={18} aria-hidden /> Share
+          </button>
           <ActionChip to={`/g/${group.id}/balances`} icon={<Scale size={18} />} label="Balances" />
           <ActionChip to={`/g/${group.id}/totals`} icon={<BarChart3 size={18} />} label="Totals" />
           <button type="button" onClick={exportCsv} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-surface px-4 font-semibold ring-1 ring-line">
             <Download size={18} aria-hidden /> Export
           </button>
         </div>
+
+        {loaded && notJoined.length > 0 && (
+          <div className="card mx-4 mb-3 flex items-center gap-3 p-4">
+            <Share2 size={22} className="shrink-0 text-primary-text" aria-hidden />
+            <p className="flex-1 text-[14px]">
+              <b>{listNames(notJoined.map((m) => m.name))}</b> {notJoined.length === 1 ? "hasn't" : "haven't"} opened this group yet. Send the link so they can see it from their side.
+            </p>
+            <button type="button" onClick={shareLink} className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-primary px-4 font-semibold text-white">
+              Share link
+            </button>
+          </div>
+        )}
 
         <div className="flex items-center gap-2 px-4 pt-1 pb-2">
           <Segmented
@@ -200,4 +223,9 @@ function ActionChip({ to, icon, label, primary }: { to: string; icon: React.Reac
       {label}
     </Link>
   );
+}
+
+function listNames(names: string[]) {
+  if (names.length <= 2) return names.join(' and ');
+  return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
 }

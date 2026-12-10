@@ -123,4 +123,6 @@ export interface PaymentDetail {
   value: string;
   /** currency this works for (optional = any) */
   currency?: string;
+  /** account holder name, for bank transfers */
+  accountName?: string;
 }

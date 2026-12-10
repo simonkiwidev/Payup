@@ -38,7 +38,8 @@ export function detailsFor(details: PaymentDetail[] | undefined, currency: strin
 }
 
 export function formatDetail(d: PaymentDetail): string {
-  return `${d.method.trim() || 'Pay'}: ${d.value.trim()}${d.currency ? ` (${d.currency})` : ''}`;
+  const name = d.accountName?.trim() ? `, ${d.accountName.trim()}` : '';
+  return `${d.method.trim() || 'Pay'}: ${d.value.trim()}${name}${d.currency ? ` (${d.currency})` : ''}`;
 }
 
 export function reminderText(p: {

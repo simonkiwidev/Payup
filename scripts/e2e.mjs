@@ -23,8 +23,15 @@ async function device(name) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.error(`[${name}] pageerror`, e.message));
   await page.goto(BASE + '/');
-  await page.getByLabel("What's your name?").fill(name);
-  await page.getByRole('button', { name: 'Get started' }).click();
+  const input = page.getByLabel("What's your name?");
+  await input.fill(name);
+  // regression: typed text must not be white-on-white
+  const color = await input.evaluate((el) => getComputedStyle(el).color);
+  const bg = await input.evaluate((el) => getComputedStyle(el).backgroundColor);
+  assert.notEqual(color, bg, 'name input text is invisible');
+  assert.notEqual(color, 'rgb(255, 255, 255)', 'name input text is white');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Skip for now' }).click();
   return { ctx, page };
 }
 const shot = async (page, n) => SHOTS && page.screenshot({ path: `${SHOTS}/${n}.png` });
@@ -134,6 +141,16 @@ await pb.locator('li', { hasText: 'Alex' }).getByRole('button').click();
 await pb.getByText('Dinner').waitFor();
 await addExpense(pb, { desc: 'Coffee from Alex', amount: '12' });
 step('first device sees it live');
+
+step('a brand-new phone opens the group link: no welcome screen, picks Sam, sees Sam\'s side');
+const sctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+const ps = await sctx.newPage();
+await ps.goto(link);
+await ps.getByText('Which one are you?').waitFor({ timeout: 20000 });
+await ps.locator('li', { hasText: 'Sam' }).getByRole('button').click();
+await ps.getByText(/you're owed/).first().waitFor();
+await ps.getByText('Hotel').waitFor();
+await sctx.close();
 await pa.getByText('Coffee from Alex').waitFor({ timeout: 10000 });
 
 // 7. Offline then sync
@@ -167,11 +184,9 @@ await shot(pa, '05-home');
 // 8. Trip in THB, settle in SGD, with payment details
 step('THB trip settled in SGD, with PayNow details');
 await pa.goto(BASE + '/settings');
-await pa.getByRole('button', { name: 'Add a way to pay' }).click();
-await pa.getByLabel('Payment details 1').fill('9123 4567');
-await pa.getByRole('button', { name: /Currency for payment method 1/ }).click();
-await pa.getByLabel('Search currencies').fill('SGD');
-await pa.getByRole('button', { name: /^SGD/ }).first().click();
+await pa.getByRole('button', { name: 'Add a way to get paid' }).click();
+await pa.getByRole('dialog').getByRole('button', { name: /^PayNow/ }).click();
+await pa.getByLabel('PayNow Mobile number or UEN').fill('9123 4567');
 await pa.getByRole('button', { name: 'Save payment details' }).click();
 await pa.getByText(/Saved to/).waitFor();
 await pa.goto(BASE + '/new-group');

@@ -133,6 +133,7 @@ function Form({ group, members, me, existing, initialCurrency, initialRate }: { 
                   <span className="min-w-0 flex-1">
                     <b>{d.method || 'Pay'}</b>
                     {d.currency && <span className="text-[13px] text-ink2"> ({d.currency})</span>}: <span className="break-all select-all">{d.value}</span>
+                            {d.accountName && <span className="text-ink2"> ({d.accountName})</span>}
                   </span>
                   <button type="button" aria-label={`Copy ${d.method} details`} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full" onClick={() => navigator.clipboard?.writeText(d.value).then(() => toast('Copied'))}>
                     <Copy size={18} aria-hidden />
