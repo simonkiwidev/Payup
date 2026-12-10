@@ -1,4 +1,4 @@
-import { ArrowDown, Check, Copy, Loader2, Wallet } from 'lucide-react';
+import { ArrowDown, Check, Copy, Loader2, Star, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CurrencyPicker } from '../components/pickers';
@@ -132,6 +132,11 @@ function Form({ group, members, me, existing, initialCurrency, initialRate }: { 
                 <li key={d.id} className="flex items-center gap-2">
                   <span className="min-w-0 flex-1">
                     <b>{d.method || 'Pay'}</b>
+                            {d.preferred && (
+                              <span className="ml-1 inline-flex items-center gap-0.5 rounded-full bg-primary/15 px-2 align-middle text-[11px] font-bold text-primary-text">
+                                <Star size={11} aria-hidden fill="currentColor" /> Preferred
+                              </span>
+                            )}
                     {d.currency && <span className="text-[13px] text-ink2"> ({d.currency})</span>}: <span className="break-all select-all">{d.value}</span>
                             {d.accountName && <span className="text-ink2"> ({d.accountName})</span>}
                   </span>

@@ -37,4 +37,16 @@ describe('payment details', () => {
     );
     expect(reminderText({ debtor: 'Sam', creditor: 'Alex', creditorIsMe: false, amount: 500, currency: 'SGD', groupName: 'X', details: [] })).toBe('Hey Sam, you owe Alex S$5.00 for X – sent from PayUp');
   });
+  it('puts preferred methods first and lists them all in the reminder', () => {
+    const d = [
+      { id: 'w', method: 'Wise', value: '@simon', currency: '' },
+      { id: 'p', method: 'PayNow', value: '9123 4567', currency: 'SGD', preferred: true },
+      { id: 'n', method: 'NZ bank account', value: '12-3456-7890123-00', currency: 'NZD', preferred: true },
+    ];
+    expect(detailsFor(d, 'SGD').map((x) => x.id)).toEqual(['p', 'n', 'w']);
+    expect(detailsFor(d, 'NZD').map((x) => x.id)).toEqual(['n', 'p', 'w']);
+    expect(reminderText({ debtor: 'Sam', creditor: 'Simon', creditorIsMe: true, amount: 500, currency: 'SGD', groupName: 'X', details: d })).toBe(
+      'Hey Sam, you owe me S$5.00 for X. You can pay me by PayNow: 9123 4567 (SGD) or NZ bank account: 12-3456-7890123-00 (NZD) – sent from PayUp',
+    );
+  });
 });

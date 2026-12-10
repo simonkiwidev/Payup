@@ -125,4 +125,6 @@ export interface PaymentDetail {
   currency?: string;
   /** account holder name, for bank transfers */
   accountName?: string;
+  /** the owner would rather be paid this way */
+  preferred?: boolean;
 }

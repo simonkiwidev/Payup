@@ -31,10 +31,10 @@ export function paymentGroupAmount(params: {
 /** Payment details that suit a currency: exact currency matches first, then "any currency". */
 export function detailsFor(details: PaymentDetail[] | undefined, currency: string): PaymentDetail[] {
   const list = (details ?? []).filter((d) => d.value.trim());
-  const exact = list.filter((d) => d.currency?.toUpperCase() === currency.toUpperCase());
-  const any = list.filter((d) => !d.currency);
-  const other = list.filter((d) => d.currency && d.currency.toUpperCase() !== currency.toUpperCase());
-  return [...exact, ...any, ...other];
+  const rank = (d: PaymentDetail) =>
+    (d.preferred ? 0 : 3) + (d.currency?.toUpperCase() === currency.toUpperCase() ? 0 : !d.currency ? 1 : 2);
+  // preferred methods first; within each, ones in this currency, then "any", then others (stable)
+  return list.map((d, i) => ({ d, i })).sort((a, b) => rank(a.d) - rank(b.d) || a.i - b.i).map((x) => x.d);
 }
 
 export function formatDetail(d: PaymentDetail): string {
@@ -53,7 +53,9 @@ export function reminderText(p: {
 }): string {
   const who = p.creditorIsMe ? 'me' : p.creditor;
   let msg = `Hey ${p.debtor}, you owe ${who} ${formatMoney(p.amount, p.currency)} for ${p.groupName}`;
-  const d = detailsFor(p.details, p.currency)[0];
-  if (d) msg += `. ${p.creditorIsMe ? 'You can pay me by' : `${p.creditor}'s details:`} ${formatDetail(d)}`;
+  const list = detailsFor(p.details, p.currency);
+  const preferred = list.filter((d) => d.preferred);
+  const pick = preferred.length ? preferred : list.slice(0, 1);
+  if (pick.length) msg += `. ${p.creditorIsMe ? 'You can pay me by' : `${p.creditor}'s details:`} ${pick.map(formatDetail).join(' or ')}`;
   return msg + ' – sent from PayUp';
 }

@@ -1,4 +1,4 @@
-import { ArrowRight, Bell, ChevronDown, Copy, HandCoins, Loader2, Wallet } from 'lucide-react';
+import { ArrowRight, Bell, ChevronDown, Copy, HandCoins, Loader2, Star, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { CurrencyPicker } from '../components/pickers';
@@ -139,9 +139,14 @@ function SettleUpInner({ groupId }: { groupId: string }) {
                     </p>
                     <ul className="space-y-1">
                       {details.map((d, i) => (
-                        <li key={d.id} className={cx('flex items-center gap-2', i > 0 && 'text-ink2')}>
+                        <li key={d.id} className={cx('flex items-center gap-2', i > 0 && !d.preferred && 'text-ink2')}>
                           <span className="min-w-0 flex-1 text-[15px]">
                             <b>{d.method || 'Pay'}</b>
+                            {d.preferred && (
+                              <span className="ml-1 inline-flex items-center gap-0.5 rounded-full bg-primary/15 px-2 align-middle text-[11px] font-bold text-primary-text">
+                                <Star size={11} aria-hidden fill="currentColor" /> Preferred
+                              </span>
+                            )}
                             {d.currency && <span className="text-[13px]"> ({d.currency})</span>}: <span className="break-all select-all">{d.value}</span>
                             {d.accountName && <span className="text-ink2"> ({d.accountName})</span>}
                           </span>
