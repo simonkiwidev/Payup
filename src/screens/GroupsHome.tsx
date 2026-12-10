@@ -1,0 +1,244 @@
+import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { PullToRefresh } from '../components/gestures';
+import { Avatar, BalanceWords, Button, EmptyState, Header, Screen, Segmented, SkeletonList, balanceTone, cx } from '../components/ui';
+import { summarize } from '../data/derive';
+import { myMemberId, useStore } from '../data/store';
+import { processRecurring } from '../data/api';
+import { formatMoney } from '../lib/money';
+import type { Group } from '../lib/types';
+
+interface Row {
+  group: Group;
+  me: string | null;
+  myBalance: number;
+  lines: { memberId: string; name: string; amount: number }[];
+  loaded: boolean;
+}
+
+export default function GroupsHome() {
+  const store = useStore();
+  const nav = useNavigate();
+  const [view, setView] = useState<'groups' | 'people'>('groups');
+  const [showArchived, setShowArchived] = useState(false);
+
+  const rows: Row[] = useMemo(
+    () =>
+      store.groups.map((g) => {
+        const members = store.members[g.id] ?? [];
+        const me = myMemberId(members, store.uid);
+        const s = summarize(g, members, store.expenses[g.id] ?? [], me);
+        return {
+          group: g,
+          me,
+          myBalance: s.myBalance,
+          lines: s.myLines.map((l) => ({ ...l, name: members.find((m) => m.id === l.memberId)?.name ?? '?' })),
+          loaded: Boolean(store.loadedGroups[g.id]),
+        };
+      }),
+    [store.groups, store.members, store.expenses, store.uid, store.loadedGroups],
+  );
+
+  const active = rows.filter((r) => !r.group.archived);
+  const archived = rows.filter((r) => r.group.archived);
+
+  const totals = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of active) m.set(r.group.currency, (m.get(r.group.currency) ?? 0) + r.myBalance);
+    return [...m];
+  }, [active]);
+
+  const loading = !store.uid || !store.groupsLoaded;
+
+  return (
+    <Screen>
+      <Header title="PayUp" actions={<Button className="!min-h-10 !px-4" onClick={() => nav('/new-group')}><Plus size={18} aria-hidden /> New group</Button>} />
+      <PullToRefresh
+        onRefresh={async () => {
+          for (const r of active) await processRecurring(r.group, store.expenses[r.group.id] ?? [], store.members[r.group.id] ?? [], r.me);
+        }}
+      >
+        {store.authError && !store.uid && (
+          <div className="card mx-4 mb-3 p-4 text-[15px]">
+            {store.authError === 'offline' ? "You're offline. PayUp needs a connection the very first time it opens. Connect and it'll carry on." : store.authError}
+          </div>
+        )}
+        {loading ? (
+          <div className="px-4">
+            <div className="skeleton mb-4 h-28" />
+            <SkeletonList rows={3} />
+          </div>
+        ) : rows.length === 0 ? (
+          <EmptyState
+            emoji="👋"
+            title="No groups yet"
+            body="Create a group for a trip, your home or anything you share. Or open an invite link from a friend."
+            action={
+              <Button onClick={() => nav('/new-group')}>
+                <Plus size={18} aria-hidden /> Create a group
+              </Button>
+            }
+          />
+        ) : (
+          <>
+            <OverallCard totals={totals} />
+            <div className="flex justify-center px-4 pt-4">
+              <Segmented
+                label="View"
+                value={view}
+                onChange={setView}
+                options={[
+                  { value: 'groups', label: 'Groups' },
+                  { value: 'people', label: 'People' },
+                ]}
+              />
+            </div>
+            {view === 'groups' ? (
+              <div className="space-y-3 px-4 pt-4">
+                {active.map((r) => (
+                  <GroupCard key={r.group.id} row={r} />
+                ))}
+                {archived.length > 0 && (
+                  <>
+                    <button type="button" className="flex min-h-11 items-center gap-1 px-1 font-semibold text-ink2" onClick={() => setShowArchived((s) => !s)} aria-expanded={showArchived}>
+                      {showArchived ? <ChevronDown size={18} /> : <ChevronRight size={18} />} Archived groups ({archived.length})
+                    </button>
+                    {showArchived && archived.map((r) => <GroupCard key={r.group.id} row={r} />)}
+                  </>
+                )}
+              </div>
+            ) : (
+              <PeopleView rows={rows} />
+            )}
+          </>
+        )}
+      </PullToRefresh>
+    </Screen>
+  );
+}
+
+function OverallCard({ totals }: { totals: [string, number][] }) {
+  const nonZero = totals.filter(([, v]) => v !== 0);
+  return (
+    <div className="card mx-4 p-5">
+      <p className="text-[13px] font-bold tracking-wide text-ink2 uppercase">Overall balance</p>
+      {nonZero.length === 0 ? (
+        <p className="mt-1 text-[26px] font-extrabold text-muted">All settled up</p>
+      ) : (
+        <div className="mt-2 flex flex-wrap gap-x-8 gap-y-3">
+          {nonZero.map(([cur, v]) => (
+            <BalanceWords key={cur} amount={v} currency={cur} size="lg" />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function GroupCard({ row }: { row: Row }) {
+  const { group: g, myBalance, lines, loaded } = row;
+  return (
+    <Link to={`/g/${g.id}`} className="card flex items-center gap-4 p-4 active:scale-[0.99]">
+      <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[18px] text-[30px]" style={{ background: g.coverColor + '22', boxShadow: `inset 0 0 0 2px ${g.coverColor}` }} aria-hidden>
+        {g.emoji || '💸'}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[17px] font-semibold">
+          {g.name}
+          {g.archived && <span className="ml-2 rounded-full bg-surface2 px-2 py-0.5 text-[12px] font-semibold text-ink2">Archived</span>}
+        </span>
+        {!loaded ? (
+          <span className="skeleton mt-2 block h-4 w-32" />
+        ) : (
+          <>
+            <span className={cx('block text-[13px] font-semibold', balanceTone(myBalance))}>
+              {myBalance > 0 ? "you're owed" : myBalance < 0 ? 'you owe' : 'settled up'}
+            </span>
+            {myBalance !== 0 && <span className={cx('tabular block text-[24px] leading-tight font-extrabold', balanceTone(myBalance))}>{formatMoney(myBalance, g.currency, { sign: true })}</span>}
+            {lines.slice(0, 2).map((l) => (
+              <span key={l.memberId} className="block truncate text-[13px] text-ink2">
+                {l.amount > 0 ? `${l.name} owes you ${formatMoney(l.amount, g.currency)}` : `you owe ${l.name} ${formatMoney(-l.amount, g.currency)}`}
+              </span>
+            ))}
+          </>
+        )}
+      </span>
+      <ChevronRight size={20} className="shrink-0 text-ink2" aria-hidden />
+    </Link>
+  );
+}
+
+function PeopleView({ rows }: { rows: Row[] }) {
+  const store = useStore();
+  const [open, setOpen] = useState<string | null>(null);
+  const people = useMemo(() => {
+    const map = new Map<string, { name: string; colorIndex: number; byGroup: { group: Group; amount: number }[] }>();
+    for (const r of rows) {
+      if (!r.me) continue;
+      const members = store.members[r.group.id] ?? [];
+      for (const m of members) {
+        if (m.id === r.me) continue;
+        const key = m.name.trim().toLowerCase();
+        const entry = map.get(key) ?? { name: m.name.trim(), colorIndex: m.colorIndex, byGroup: [] };
+        const amount = r.lines.find((l) => l.memberId === m.id)?.amount ?? 0;
+        entry.byGroup.push({ group: r.group, amount });
+        map.set(key, entry);
+      }
+    }
+    return [...map.entries()]
+      .map(([key, v]) => {
+        const totals = new Map<string, number>();
+        for (const b of v.byGroup) totals.set(b.group.currency, (totals.get(b.group.currency) ?? 0) + b.amount);
+        return { key, ...v, totals: [...totals].filter(([, a]) => a !== 0) };
+      })
+      .sort((a, b) => (b.totals.length ? 1 : 0) - (a.totals.length ? 1 : 0) || a.name.localeCompare(b.name));
+  }, [rows, store.members]);
+
+  if (people.length === 0) return <EmptyState emoji="🧑‍🤝‍🧑" title="No people yet" body="People from your groups show up here, matched by name." />;
+  return (
+    <ul className="card mx-4 mt-4 divide-y divide-line overflow-hidden">
+      {people.map((p) => (
+        <li key={p.key}>
+          <button type="button" className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left" onClick={() => setOpen(open === p.key ? null : p.key)} aria-expanded={open === p.key}>
+            <Avatar name={p.name} member={{ name: p.name, emoji: '', colorIndex: p.colorIndex }} size={40} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-semibold">{p.name}</span>
+              <span className="block text-[13px] text-ink2">
+                {p.byGroup.length} group{p.byGroup.length === 1 ? '' : 's'}
+              </span>
+            </span>
+            <span className="text-right">
+              {p.totals.length === 0 ? (
+                <span className="text-[13px] font-semibold text-muted">settled up</span>
+              ) : (
+                p.totals.map(([cur, a]) => (
+                  <span key={cur} className={cx('block', balanceTone(a))}>
+                    <span className="block text-[12px] font-semibold">{a > 0 ? 'owes you' : 'you owe'}</span>
+                    <span className="tabular block font-bold">{formatMoney(a, cur, { sign: true })}</span>
+                  </span>
+                ))
+              )}
+            </span>
+            {open === p.key ? <ChevronDown size={18} aria-hidden /> : <ChevronRight size={18} aria-hidden />}
+          </button>
+          {open === p.key && (
+            <ul className="bg-surface2 px-4 py-2">
+              {p.byGroup.map((b) => (
+                <li key={b.group.id}>
+                  <Link to={`/g/${b.group.id}`} className="flex min-h-11 items-center gap-2 text-[14px]">
+                    <span aria-hidden>{b.group.emoji}</span>
+                    <span className="flex-1 truncate">{b.group.name}</span>
+                    <span className={cx('tabular font-semibold', balanceTone(b.amount))}>
+                      {b.amount > 0 ? `owes you ${formatMoney(b.amount, b.group.currency)}` : b.amount < 0 ? `you owe ${formatMoney(-b.amount, b.group.currency)}` : 'settled up'}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}

@@ -1,0 +1,104 @@
+import { Check, Loader2, UserPlus } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useOnline } from '../components/OfflineBanner';
+import { Avatar, Button, EmptyState, Header, Screen, SkeletonList, inputCls } from '../components/ui';
+import { addMember, claimMember, joinGroup } from '../data/api';
+import { useGroupData, useStore } from '../data/store';
+import { prefs } from '../lib/prefs';
+
+export default function JoinScreen() {
+  const { groupId } = useParams();
+  const [params] = useSearchParams();
+  const code = params.get('code') ?? '';
+  const nav = useNavigate();
+  const online = useOnline();
+  const store = useStore();
+  const { group, members, me, loaded } = useGroupData(groupId);
+  const [error, setError] = useState<string | null>(null);
+  const [newName, setNewName] = useState(prefs.getName());
+  const tried = useRef(false);
+  const alreadyMember = store.groups.some((g) => g.id === groupId);
+
+  useEffect(() => {
+    if (!store.uid || !store.groupsLoaded || alreadyMember || tried.current || !groupId || !online) return;
+    tried.current = true;
+    joinGroup(groupId, code).catch((e: { code?: string; message?: string }) => {
+      console.error(e);
+      setError(e?.code === 'permission-denied' || e?.code === 'not-found' ? 'This invite link is invalid or has expired. Ask for a new one.' : "Couldn't join right now. Check your connection and try again.");
+      tried.current = false;
+    });
+  }, [store.uid, store.groupsLoaded, alreadyMember, groupId, code, online]);
+
+  if (!code) return <Screen><Header back="/" /><EmptyState emoji="🔗" title="Invite link incomplete" body="The link is missing its code. Ask your friend to share it again." /></Screen>;
+  if (error) return <Screen><Header back="/" /><EmptyState emoji="🔒" title="Can't join" body={error} action={<Button onClick={() => { setError(null); }}>Try again</Button>} /></Screen>;
+  if (!online && !alreadyMember) return <Screen><Header back="/" /><EmptyState emoji="📡" title="You're offline" body="Joining a group needs a connection. Connect and this page will carry on." /></Screen>;
+
+  if (!group || !loaded) {
+    return (
+      <Screen>
+        <Header back="/" title="Joining group…" />
+        <div className="flex items-center justify-center gap-2 py-6 text-ink2">
+          <Loader2 className="animate-spin" aria-hidden /> Opening the invite
+        </div>
+        <SkeletonList rows={3} />
+      </Screen>
+    );
+  }
+
+  if (me) {
+    const m = members.find((x) => x.id === me)!;
+    return (
+      <Screen>
+        <Header back="/" title={`${group.emoji} ${group.name}`} />
+        <EmptyState emoji="✅" title={`You're in as ${m.name}`} action={<Link to={`/g/${group.id}`} className="inline-flex min-h-11 items-center rounded-full bg-primary px-5 font-semibold text-white">Open group</Link>} body="You can change who you are in group settings." />
+      </Screen>
+    );
+  }
+
+  const pick = (memberId: string) => {
+    claimMember(group, members, memberId, true);
+    nav(`/g/${group.id}`, { replace: true });
+  };
+
+  return (
+    <Screen className="anim-sheet">
+      <Header back="/" title={`${group.emoji} ${group.name}`} subtitle={`${members.filter((m) => m.active).length} members`} />
+      <h2 className="px-5 pt-2 text-[26px] font-extrabold">Which one are you?</h2>
+      <p className="px-5 pb-3 text-ink2">Tap your name. This only links this device; nobody needs an account.</p>
+      <ul className="card mx-4 divide-y divide-line">
+        {members.filter((m) => m.active).map((m) => (
+          <li key={m.id}>
+            <button type="button" onClick={() => pick(m.id)} className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left">
+              <Avatar member={m} size={44} />
+              <span className="flex-1">
+                <span className="block text-[17px] font-semibold">{m.name}</span>
+                {m.claimedBy && <span className="block text-[13px] text-ink2">Already linked to another device</span>}
+              </span>
+              <span className="inline-flex min-h-10 items-center gap-1 rounded-full bg-surface2 px-4 font-semibold">
+                <Check size={16} aria-hidden /> That's me
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <form
+        className="card mx-4 mt-4 p-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!newName.trim()) return;
+          addMember(group.id, newName, members.length, null, true);
+          nav(`/g/${group.id}`, { replace: true });
+        }}
+      >
+        <p className="mb-2 font-semibold">I'm new here</p>
+        <div className="flex gap-2">
+          <input className={inputCls} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Your name" aria-label="Your name" maxLength={40} />
+          <Button type="submit" disabled={!newName.trim()}>
+            <UserPlus size={18} aria-hidden /> Join
+          </Button>
+        </div>
+      </form>
+    </Screen>
+  );
+}

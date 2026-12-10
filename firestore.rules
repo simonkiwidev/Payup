@@ -1,0 +1,70 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function groupPath(groupId) {
+      return /databases/$(database)/documents/groups/$(groupId);
+    }
+    // reads: check the stored group
+    function canRead(groupId) {
+      return signedIn() && request.auth.uid in get(groupPath(groupId)).data.memberUids;
+    }
+    // writes: check the group as it will be after this write/batch (so a new group
+    // and its first members can be created in one batch)
+    function canWrite(groupId) {
+      return signedIn() && request.auth.uid in getAfter(groupPath(groupId)).data.memberUids;
+    }
+
+    match /groups/{groupId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if signedIn()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.memberUids == [request.auth.uid]
+        && request.resource.data.inviteCode is string
+        && request.resource.data.inviteCode.size() >= 10;
+
+      // members may edit the group, but not its invite code, creator or the member list
+      // (other than adding nobody/removing nobody)
+      allow update: if signedIn() && (
+        (
+          request.auth.uid in resource.data.memberUids
+          && request.resource.data.inviteCode == resource.data.inviteCode
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.memberUids.toSet().hasAll(resource.data.memberUids.toSet())
+        )
+        || isJoining(groupId)
+      );
+
+      allow delete: if signedIn() && request.auth.uid in resource.data.memberUids;
+
+      // Joining: the only change is adding my own uid, and in the same batch I wrote
+      // joins/{groupId}_{uid} with the matching invite code.
+      function isJoining(groupId) {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids'])
+          && request.resource.data.memberUids.toSet().difference(resource.data.memberUids.toSet()) == [request.auth.uid].toSet()
+          && resource.data.memberUids.toSet().difference(request.resource.data.memberUids.toSet()).size() == 0
+          && getAfter(/databases/$(database)/documents/joins/$(groupId + '_' + request.auth.uid)).data.code == resource.data.inviteCode;
+      }
+
+      // NB: {coll}/{rest=**} — a bare {sub=**} would also match the group doc itself
+      match /{coll}/{rest=**} {
+        allow read: if canRead(groupId);
+        allow write: if canWrite(groupId);
+      }
+    }
+
+    // Proof of invite code, written in the same batch as the join.
+    match /joins/{joinId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create, update: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && joinId == request.resource.data.groupId + '_' + request.auth.uid
+        && request.resource.data.code == get(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.inviteCode;
+    }
+  }
+}

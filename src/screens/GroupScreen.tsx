@@ -1,0 +1,196 @@
+import { BarChart3, Download, HandCoins, Plus, Scale, Search, Settings, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ExpenseRow } from '../components/ExpenseRow';
+import { PullToRefresh, SwipeRow } from '../components/gestures';
+import { useToast } from '../components/toast';
+import { BalanceWords, EmptyState, Header, IconButton, Screen, Segmented, SkeletonList, balanceTone, cx, inputCls } from '../components/ui';
+import { processRecurring, setExpenseDeleted } from '../data/api';
+import { useSummary } from '../data/derive';
+import { useGroupData } from '../data/store';
+import { involvement } from '../lib/balances';
+import { getCategory } from '../lib/categories';
+import { buildCsv } from '../lib/csv';
+import { formatMonthKey, monthKey } from '../lib/dates';
+import { formatMoney, toDecimalString } from '../lib/money';
+import { prefs } from '../lib/prefs';
+import { shareFile } from '../lib/share';
+import { usePrefs } from '../lib/usePrefs';
+import NotFound from './NotFound';
+
+export default function GroupScreen() {
+  const { groupId } = useParams();
+  const nav = useNavigate();
+  const toast = useToast();
+  const [params, setParams] = useSearchParams();
+  const memberFilter = params.get('member');
+  const { group, members, expenses, me, loaded, groupsLoaded } = useGroupData(groupId);
+  const summary = useSummary(group, members, expenses, me);
+  const { meFilter } = usePrefs();
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [q, setQ] = useState('');
+
+  const filtered = useMemo(() => {
+    let list = [...expenses];
+    if (meFilter === 'me' && me) list = list.filter((e) => involvement(e, me).involved);
+    if (memberFilter) list = list.filter((e) => involvement(e, memberFilter).involved);
+    const s = q.trim().toLowerCase();
+    if (s && group) {
+      list = list.filter((e) => {
+        const hay = [e.description, e.notes, getCategory(e.category).label, toDecimalString(e.amount, e.currency), toDecimalString(e.groupAmount, group.currency), formatMoney(e.amount, e.currency), e.currency]
+          .join(' ')
+          .toLowerCase();
+        return hay.includes(s);
+      });
+    }
+    list.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
+    const groups: { key: string; items: typeof list }[] = [];
+    for (const e of list) {
+      const k = monthKey(e.date);
+      const last = groups[groups.length - 1];
+      if (last?.key === k) last.items.push(e);
+      else groups.push({ key: k, items: [e] });
+    }
+    return groups;
+  }, [expenses, meFilter, me, memberFilter, q, group]);
+
+  if (!group) return groupsLoaded ? <NotFound /> : <Screen><Header back="/" /><SkeletonList /></Screen>;
+
+  const nameOf = (id: string) => members.find((m) => m.id === id)?.name ?? '?';
+  const filterMember = memberFilter ? members.find((m) => m.id === memberFilter) : null;
+
+  const exportCsv = async () => {
+    const csv = buildCsv(group, members, expenses);
+    const safe = group.name.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'group';
+    const r = await shareFile(csv, `PayUp-${safe}.csv`, 'text/csv');
+    toast(r === 'shared' ? 'Exported' : 'CSV downloaded');
+  };
+
+  return (
+    <Screen>
+      <Header
+        back="/"
+        title={
+          <span className="flex items-center gap-2">
+            <span aria-hidden>{group.emoji}</span>
+            {group.name}
+          </span>
+        }
+        actions={
+          <IconButton label="Group settings" onClick={() => nav(`/g/${group.id}/settings`)}>
+            <Settings size={22} />
+          </IconButton>
+        }
+      />
+      <PullToRefresh onRefresh={() => processRecurring(group, expenses, members, me)}>
+        <div className="h-1.5" style={{ background: group.coverColor }} aria-hidden />
+        <section className="px-5 pt-4 pb-2" aria-label="Your balance">
+          {!loaded ? (
+            <div className="skeleton h-16 w-48" />
+          ) : !me ? (
+            <div className="card p-4">
+              <p className="font-semibold">Which one are you?</p>
+              <p className="text-[14px] text-ink2">Pick your name so PayUp can show your balance.</p>
+              <Link to={`/g/${group.id}/settings#members`} className="mt-2 inline-flex min-h-11 items-center font-semibold text-primary-text underline">
+                Choose in group settings
+              </Link>
+            </div>
+          ) : (
+            <>
+              <BalanceWords amount={summary.myBalance} currency={group.currency} size="hero" />
+              <ul className="mt-3 space-y-0.5">
+                {summary.myLines.map((l) => (
+                  <li key={l.memberId} className={cx('text-[15px] font-medium', balanceTone(l.amount))}>
+                    {l.amount > 0 ? `${nameOf(l.memberId)} owes you ${formatMoney(l.amount, group.currency)}` : `You owe ${nameOf(l.memberId)} ${formatMoney(-l.amount, group.currency)}`}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+
+        <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 py-3">
+          <ActionChip to={`/g/${group.id}/settle`} icon={<HandCoins size={18} />} label="Settle up" primary />
+          <ActionChip to={`/g/${group.id}/balances`} icon={<Scale size={18} />} label="Balances" />
+          <ActionChip to={`/g/${group.id}/totals`} icon={<BarChart3 size={18} />} label="Totals" />
+          <button type="button" onClick={exportCsv} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-surface px-4 font-semibold ring-1 ring-line">
+            <Download size={18} aria-hidden /> Export
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2 px-4 pt-1 pb-2">
+          <Segmented
+            label="Show expenses for"
+            value={meFilter}
+            onChange={(v) => prefs.setMeFilter(v)}
+            options={[
+              { value: 'me', label: 'Me' },
+              { value: 'all', label: 'All' },
+            ]}
+          />
+          <span className="flex-1" />
+          <IconButton label={searchOpen ? 'Close search' : 'Search'} onClick={() => { setSearchOpen((s) => !s); setQ(''); }} className="bg-surface ring-1 ring-line">
+            {searchOpen ? <X size={20} /> : <Search size={20} />}
+          </IconButton>
+        </div>
+        {searchOpen && (
+          <div className="px-4 pb-2">
+            <input autoFocus type="search" className={inputCls} placeholder="Search description, notes, amount, category" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search expenses" />
+          </div>
+        )}
+        {filterMember && (
+          <div className="px-4 pb-2">
+            <button type="button" onClick={() => { params.delete('member'); setParams(params, { replace: true }); }} className="inline-flex min-h-9 items-center gap-1 rounded-full bg-owed-bg px-3 text-[14px] font-semibold text-owed">
+              Showing {filterMember.name}'s expenses <X size={16} aria-label="clear filter" />
+            </button>
+          </div>
+        )}
+
+        {!loaded ? (
+          <SkeletonList rows={5} />
+        ) : expenses.length === 0 ? (
+          <EmptyState emoji="🧾" title="No expenses yet" body="Tap + to add the first one." />
+        ) : filtered.length === 0 ? (
+          <EmptyState emoji="🔍" title={q ? 'No matches' : 'Nothing here for you'} body={q ? 'Try another word or amount.' : meFilter === 'me' ? 'Switch to All to see everyone’s expenses.' : undefined} />
+        ) : (
+          filtered.map((sec) => (
+            <section key={sec.key} aria-label={formatMonthKey(sec.key)}>
+              <h2 className="px-5 pt-4 pb-1.5 text-[13px] font-bold tracking-wide text-ink2 uppercase">{formatMonthKey(sec.key)}</h2>
+              <ul className="card mx-3 divide-y divide-line overflow-hidden">
+                {sec.items.map((e) => (
+                  <li key={e.id}>
+                    <SwipeRow
+                      onDelete={() => {
+                        setExpenseDeleted(group, members, e, true, me);
+                        toast('Deleted', { label: 'Undo', run: () => setExpenseDeleted(group, members, e, false, me) });
+                      }}
+                    >
+                      <ExpenseRow e={e} group={group} members={members} me={me} />
+                    </SwipeRow>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))
+        )}
+      </PullToRefresh>
+      <Link
+        to={`/g/${group.id}/add`}
+        aria-label="Add expense"
+        className="fixed right-5 z-30 flex h-16 w-16 items-center justify-center rounded-full bg-primary text-white shadow-xl shadow-blue-600/30 active:scale-95"
+        style={{ bottom: 'calc(env(safe-area-inset-bottom) + 24px)' }}
+      >
+        <Plus size={34} strokeWidth={2.5} aria-hidden />
+      </Link>
+    </Screen>
+  );
+}
+
+function ActionChip({ to, icon, label, primary }: { to: string; icon: React.ReactNode; label: string; primary?: boolean }) {
+  return (
+    <Link to={to} className={cx('inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 font-semibold', primary ? 'bg-primary text-white' : 'bg-surface ring-1 ring-line')}>
+      <span aria-hidden>{icon}</span>
+      {label}
+    </Link>
+  );
+}

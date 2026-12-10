@@ -1,0 +1,142 @@
+# PayUp
+
+Group expense splitting that works like Splitwise, with:
+
+- **No ads, no paywalls, no daily limits.** Every feature is free.
+- **No sign-up.** Open an invite link and tap your name (or "I'm new").
+- **Me / All filter** on every expense list. "Me" shows only expenses you paid for or have a share in.
+- **Proper multi-currency.** Each expense keeps its own currency plus an exchange rate to the group currency. The rate is fetched automatically and can be edited.
+- **Simplify debts** (fewest payments) on by default, with a toggle.
+- **Colour-blind friendly.** Blue/orange instead of red/green, and meaning is never shown by colour alone: there's always a +/− sign, words ("you're owed", "you owe") and/or an arrow.
+- Installable PWA that works offline and syncs live between phones.
+
+Stack: React 19 + TypeScript + Vite, Tailwind CSS 4, lucide-react, React Router, Firebase Anonymous Auth + Cloud Firestore (offline persistence, real-time listeners), `vite-plugin-pwa`. Hosted on Cloudflare Pages.
+
+---
+
+## 1. Local setup
+
+```bash
+npm install
+cp .env.example .env      # then fill in the VITE_FIREBASE_* values
+npm run dev
+```
+
+The Firebase values come from Firebase console → Project settings → Your apps → Web app.
+
+### Try it without a Firebase project (local emulators)
+
+Needs Java and the Firebase CLI (`npm i -g firebase-tools`).
+
+```bash
+npm run emulators        # terminal 1: Auth + Firestore emulators (demo project)
+npm run dev:emulator     # terminal 2: app on http://localhost:5173 using .env.emulator
+```
+
+### Tests
+
+```bash
+npm test                 # unit tests: money, splits, rounding, multi-payer, FX, balances, simplification, recurring dates, CSV, recovery codes
+npm run test:rules       # Firestore security-rules tests (starts the emulators)
+node scripts/e2e.mjs     # end-to-end run of the manual test script below (needs both emulator terminals running and Playwright)
+npm run build            # type-check + production build
+```
+
+`npm run icons` regenerates the PNG app icons with Playwright.
+
+## 2. Firebase setup
+
+1. Create a project at console.firebase.google.com (free Spark plan is enough).
+2. **Authentication** → Get started → enable **Anonymous**.
+3. **Firestore Database** → Create database (production mode, region `asia-southeast1`).
+4. Add a **Web app** and copy its config into `.env` (local) and Cloudflare (production).
+5. **Deploy the security rules** (do this before sharing the app):
+
+   ```bash
+   npm i -g firebase-tools
+   firebase login
+   firebase use --add            # choose your project, alias "default"
+   firebase deploy --only firestore:rules
+   ```
+
+   Or paste the contents of `firestore.rules` into Firebase console → Firestore → Rules → Publish.
+   No composite indexes are needed.
+6. **Authentication → Settings → Authorized domains**: add your `*.pages.dev` domain (and any custom domain).
+
+## 3. Deploy to Cloudflare Pages
+
+1. Cloudflare dashboard → Workers & Pages → Create → Pages → Connect to Git → pick the `payup` repo.
+2. Build command: `npm run build`. Build output directory: `dist`.
+3. Environment variables (Production and Preview): `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`. Optionally `NODE_VERSION=22` (also set by `.nvmrc`).
+4. Deploy. `public/_redirects` (`/* /index.html 200`) makes deep links like `/join/...` work.
+5. Add the `*.pages.dev` domain to Firebase authorized domains (step 2.6 above).
+
+The Firebase web config isn't secret (it's shipped to every browser); access is controlled by `firestore.rules`.
+
+## 4. Manual test script
+
+Run through this in a browser (it's also automated in `scripts/e2e.mjs`, which passes against the emulators):
+
+1. Create the group "Test trip" (SGD) with members Simon, Alex and Sam.
+2. Add "Dinner" S$90, paid by Simon, split equally. Add "Taxi" €30, paid by Alex, split by Simon and Alex only. Add "Hotel" S$300, paid by Sam, split by shares 2:1:1.
+3. Check that the balances add up to zero and the converted taxi amount uses the shown rate.
+   With a rate of 1.455: Taxi = S$43.65; balances are Simon −S$111.83, Alex −S$83.17, Sam +S$195.00.
+4. Toggle Me/All and confirm that "Me" hides any expense I'm not in.
+5. Settle up shows the fewest payments (2). Record one, and balances update.
+6. Open the invite link (Group settings → Share link / Copy / QR) in a private window, claim "Alex", add an expense, and see it appear live on the first device.
+7. Go offline, add an expense (the "Offline – changes will sync" banner shows), go back online, and it syncs.
+
+Install check: open the deployed site in Safari on iPhone → Share → Add to Home Screen. It opens full screen with the blue "P$" icon.
+
+## 5. How it works
+
+### Money rules
+- All amounts are integers in minor units (cents). Decimal places per currency come from `Intl.NumberFormat` (JPY 0, SGD 2, KWD 3). Floats are only used for the exchange rate and percentages, and the converted amount is rounded once.
+- When a split doesn't divide evenly, leftover cents go one each to participants in member order, so shares always add up exactly to the total (`allocate()` in `src/lib/money.ts`).
+- Each expense stores `amount` + `currency` (original), `fxRate`, and `groupAmount` (converted, rounded once). Payers and shares are then allocated from `groupAmount` in proportion to their original-currency amounts, so they also add up exactly. Balances are always in the group currency.
+- Split types: equal, exact amounts, percentages, shares, adjustment (equal split of what's left after +/− adjustments). Multiple payers must add up to the total; saving is blocked until the remainder is 0 / 100%.
+
+### Settle up
+- **Simplify on:** net balance per person, settle exact equal-and-opposite pairs first, then repeatedly match the largest creditor with the largest debtor.
+- **Simplify off:** within each expense, the people who owe pay the people who paid (in stable order); debts are then netted per pair of people.
+
+### Exchange rates
+`api.frankfurter.app` → fallback `open.er-api.com` → ask the user to type the rate. Rates are cached in localStorage for 12 hours; an older cached rate is used when offline. An expense saved without any fetched rate is marked **rate to confirm**.
+
+### Identity and security
+- Every device signs in anonymously in the background. A group's `memberUids` lists the devices that joined; the rules only let those devices read or write the group.
+- Joining: the invite link carries `inviteCode`. The joining device writes `joins/{groupId}_{uid}` with the code and adds only its own uid to `memberUids` in the same batch; the rules check the code against the group.
+- "Which one are you?" sets `claimedBy` on a member. Change it any time in Group settings ("This is me").
+- **Recovery code** (Settings → Back up / move to new phone): encodes your name plus, for each group, the group id, invite code and your member id. Entering it on a new device re-joins each group and re-claims the same members.
+
+### Data model
+As in the spec: `groups/{groupId}` with `members`, `expenses` (+ `comments`), `activity` subcollections, plus `receipts` and top-level `joins` (see Assumptions).
+
+## 6. Assumptions and choices
+
+- **Receipts live in `groups/{g}/receipts/{expenseId}`**, not inside the expense doc. The expense has `hasReceipt: true`. That keeps the real-time expense lists small and fast (each receipt is up to ~300 KB), and it's still Firestore, so no paid Storage plan is needed. Photos are resized to 1200px on the long side and compressed to JPEG under ~300 KB in the browser.
+- **Currency default:** a new expense starts in the group currency. If you used another currency last time in that group, a one-tap "Use EUR (last used)" button appears.
+- **The group currency can't be changed once the group has expenses**, because stored balances are in that currency (each expense can still use any currency).
+- **Timestamps** (`createdAt`, etc.) are device clock milliseconds, so ordering works offline. Expense dates are `YYYY-MM-DD` strings.
+- **Joining, deleting a group and restoring from a recovery code need a connection.** Everything else works offline. The very first app open also needs a connection for the anonymous sign-in.
+- **Recurring expenses:** the original expense holds `recurring.nextDate`. When anyone opens the app, due copies are created inside a Firestore transaction, with deterministic ids (`{id}_r{date}`) so two phones can't create duplicates. Missed periods are caught up. Monthly/yearly repeats keep the original day and clamp to month end.
+- **Activity "unread"** is per device: items from other people newer than when you last opened the Activity tab get a dot, bold text and a "New" label.
+- **People view** matches people across groups by name (case-insensitive) and uses each group's settle-up payments for "who owes whom", so it matches what each group screen shows.
+- **Deleting** an expense is a soft delete (`deleted: true`) with Undo, and it can be restored from its detail page. Deleting a whole group is permanent and asks you to type DELETE; archiving is the gentle option.
+- **Inactive members** are hidden from new expenses but kept in history and balances.
+- **Lighthouse:** Lighthouse 12+ no longer has a "PWA" category. The installability requirements are met and checked: web manifest (name, `display: standalone`, `theme_color #2563EB`, 192/512/maskable icons), a service worker that controls the page and precaches the app shell, and deep links that load offline.
+- **Bundle size:** Firebase (Auth + Firestore with persistence) is most of the ~1 MB JS bundle. The service worker precaches it, so it loads instantly after the first visit.
+- **Exchange-rate providers** are free, keyless public APIs. If both are unreachable, you type the rate.
+
+## 7. Project layout
+
+```
+src/lib/        money, split engine, balances + simplification, FX, dates, categories, CSV, recovery, prefs
+src/data/       Firestore store (real-time listeners), write API, derived summaries
+src/components/ UI kit (cards, sheets, toasts, swipe row, pull-to-refresh), pickers, tab bar
+src/screens/    one file per screen
+src/test/       Vitest unit tests
+rules-test/     Firestore security-rules tests (emulator)
+scripts/        icon generator, end-to-end test
+firestore.rules Security rules
+```

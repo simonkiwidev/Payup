@@ -1,0 +1,307 @@
+import {
+  arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, runTransaction, setDoc, updateDoc, writeBatch, type WriteBatch,
+} from 'firebase/firestore';
+import { auth, db } from '../lib/firebase';
+import { randomId } from '../lib/id';
+import { formatMoney } from '../lib/money';
+import { dueOccurrences, parseISO, todayISO } from '../lib/dates';
+import { prefs } from '../lib/prefs';
+import type { Activity, Expense, Group, GroupType, Member } from '../lib/types';
+
+/**
+ * Writes are fire-and-forget: Firestore applies them to the local cache immediately
+ * (so the UI updates and works offline) and syncs when a connection is available.
+ */
+function bg(p: Promise<unknown>, what: string) {
+  p.catch((e) => {
+    console.error(what, e);
+    window.dispatchEvent(new CustomEvent('payup-error', { detail: `Couldn't save (${what}). ${e?.code === 'permission-denied' ? 'Permission denied.' : ''}` }));
+  });
+}
+
+const uid = () => auth.currentUser?.uid ?? '';
+
+export const MEMBER_COLORS = 8;
+
+function activityRef(groupId: string) {
+  return doc(collection(db, 'groups', groupId, 'activity'));
+}
+
+function logActivity(b: WriteBatch | null, groupId: string, a: Omit<Activity, 'id' | 'createdAt' | 'uid'> & { createdAt?: number }) {
+  const ref = activityRef(groupId);
+  const data = { ...a, createdAt: a.createdAt ?? Date.now(), uid: uid() };
+  if (b) b.set(ref, data);
+  else bg(setDoc(ref, data), 'activity');
+}
+
+function rememberRecovery(groupId: string, inviteCode: string, memberId: string) {
+  const map = prefs.getRecoveryMap();
+  map[groupId] = { c: inviteCode, m: memberId };
+  prefs.setRecoveryMap(map);
+}
+
+export function newMember(name: string, colorIndex: number, claimedBy: string | null = null): Omit<Member, 'id'> {
+  return { name: name.trim(), emoji: '', colorIndex: colorIndex % MEMBER_COLORS, defaultShares: 1, claimedBy, active: true, createdAt: Date.now() + colorIndex };
+}
+
+export function createGroup(input: { name: string; emoji: string; type: GroupType; currency: string; coverColor: string; myName: string; others: string[] }): string {
+  const gRef = doc(collection(db, 'groups'));
+  const inviteCode = randomId(10);
+  const group: Omit<Group, 'id'> = {
+    name: input.name.trim(),
+    emoji: input.emoji,
+    coverColor: input.coverColor,
+    type: input.type,
+    currency: input.currency,
+    simplifyDebts: true,
+    createdAt: Date.now(),
+    createdBy: uid(),
+    archived: false,
+    memberUids: [uid()],
+    inviteCode,
+  };
+  const b = writeBatch(db);
+  b.set(gRef, group);
+  const meRef = doc(collection(db, 'groups', gRef.id, 'members'));
+  b.set(meRef, newMember(input.myName, 0, uid()));
+  input.others.filter((n) => n.trim()).forEach((n, i) => b.set(doc(collection(db, 'groups', gRef.id, 'members')), newMember(n, i + 1)));
+  logActivity(b, gRef.id, { type: 'group_edited', memberId: meRef.id, summary: `${input.myName.trim()} created the group` });
+  bg(b.commit(), 'create group');
+  rememberRecovery(gRef.id, inviteCode, meRef.id);
+  return gRef.id;
+}
+
+export function updateGroup(groupId: string, patch: Partial<Omit<Group, 'id' | 'memberUids' | 'inviteCode' | 'createdBy'>>, actor: string | null, summary?: string) {
+  const b = writeBatch(db);
+  b.update(doc(db, 'groups', groupId), patch);
+  if (summary) logActivity(b, groupId, { type: 'group_edited', memberId: actor, summary });
+  bg(b.commit(), 'update group');
+}
+
+export function addMember(groupId: string, name: string, colorIndex: number, actor: string | null, claim = false): string {
+  const ref = doc(collection(db, 'groups', groupId, 'members'));
+  const b = writeBatch(db);
+  b.set(ref, newMember(name, colorIndex, claim ? uid() : null));
+  logActivity(b, groupId, { type: 'member_joined', memberId: actor ?? ref.id, summary: claim ? `${name.trim()} joined the group` : `${name.trim()} was added to the group` });
+  bg(b.commit(), 'add member');
+  return ref.id;
+}
+
+export function updateMember(groupId: string, memberId: string, patch: Partial<Omit<Member, 'id'>>) {
+  bg(updateDoc(doc(db, 'groups', groupId, 'members', memberId), patch), 'update member');
+}
+
+/** Mark `memberId` as "me" on this device (and un-claim any other member I had claimed). */
+export function claimMember(group: Group, members: Member[], memberId: string, announce = false) {
+  const b = writeBatch(db);
+  for (const m of members) {
+    if (m.claimedBy === uid() && m.id !== memberId) b.update(doc(db, 'groups', group.id, 'members', m.id), { claimedBy: null });
+  }
+  b.update(doc(db, 'groups', group.id, 'members', memberId), { claimedBy: uid() });
+  if (announce) {
+    const m = members.find((x) => x.id === memberId);
+    if (m) logActivity(b, group.id, { type: 'member_joined', memberId, summary: `${m.name} joined the group` });
+  }
+  bg(b.commit(), 'claim member');
+  rememberRecovery(group.id, group.inviteCode, memberId);
+}
+
+/** Join a group with its invite code. Needs a connection. */
+export async function joinGroup(groupId: string, code: string): Promise<void> {
+  const u = uid();
+  if (!u) throw new Error('Not signed in yet');
+  const b = writeBatch(db);
+  b.set(doc(db, 'joins', `${groupId}_${u}`), { groupId, uid: u, code, at: Date.now() });
+  b.update(doc(db, 'groups', groupId), { memberUids: arrayUnion(u) });
+  await withTimeout(b.commit(), 15000);
+}
+
+export async function isGroupMember(groupId: string): Promise<boolean> {
+  try {
+    const snap = await getDoc(doc(db, 'groups', groupId));
+    return snap.exists() && (snap.data().memberUids as string[]).includes(uid());
+  } catch {
+    return false;
+  }
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timeout')), ms);
+    p.then(
+      (v) => {
+        clearTimeout(t);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(t);
+        reject(e);
+      },
+    );
+  });
+}
+
+export function newExpenseId(groupId: string) {
+  return doc(collection(db, 'groups', groupId, 'expenses')).id;
+}
+
+function nameOf(members: Member[], id: string | null | undefined) {
+  return members.find((m) => m.id === id)?.name ?? 'Someone';
+}
+
+export function describeExpense(e: Pick<Expense, 'kind' | 'description' | 'payers' | 'splits'>, members: Member[]) {
+  if (e.kind === 'payment') return `${nameOf(members, e.payers[0]?.memberId)} paid ${nameOf(members, e.splits[0]?.memberId)}`;
+  return e.description;
+}
+
+/** Fields compared for the edit history */
+function snapshotForHistory(e: Expense, members: Member[], groupCurrency: string) {
+  return {
+    description: e.description,
+    amount: formatMoney(e.amount, e.currency),
+    groupAmount: formatMoney(e.groupAmount, groupCurrency),
+    date: e.date,
+    category: e.category,
+    paidBy: e.payers.map((p) => `${nameOf(members, p.memberId)} ${formatMoney(p.amount, groupCurrency)}`).join(', '),
+    split: e.splits.filter((s) => s.amount).map((s) => `${nameOf(members, s.memberId)} ${formatMoney(s.amount, groupCurrency)}`).join(', '),
+    notes: e.notes,
+  } as Record<string, string>;
+}
+
+const HISTORY_LABELS: Record<string, string> = {
+  description: 'Description', amount: 'Amount', groupAmount: 'Amount in group currency', date: 'Date', category: 'Category', paidBy: 'Paid by', split: 'Split', notes: 'Notes',
+};
+
+export function saveExpense(params: { group: Group; members: Member[]; expense: Expense; before: Expense | null; actor: string | null; receipt?: string | null }) {
+  const { group, members, expense, before, actor } = params;
+  const ref = doc(db, 'groups', group.id, 'expenses', expense.id);
+  const { id: _id, ...data } = expense;
+  void _id;
+  const b = writeBatch(db);
+  b.set(ref, data);
+  if (params.receipt !== undefined) {
+    const rRef = doc(db, 'groups', group.id, 'receipts', expense.id);
+    if (params.receipt) b.set(rRef, { data: params.receipt, createdAt: Date.now() });
+    else if (before?.hasReceipt) b.delete(rRef);
+  }
+  const who = nameOf(members, actor);
+  const amt = formatMoney(expense.groupAmount, group.currency);
+  if (!before) {
+    if (expense.kind === 'payment') {
+      logActivity(b, group.id, { type: 'payment', memberId: actor, expenseId: expense.id, summary: `${describeExpense(expense, members)} ${amt}` });
+    } else {
+      logActivity(b, group.id, { type: 'expense_added', memberId: actor, expenseId: expense.id, summary: `${who} added “${expense.description}” (${amt})` });
+    }
+  } else {
+    const a = snapshotForHistory(before, members, group.currency);
+    const z = snapshotForHistory(expense, members, group.currency);
+    const changes = Object.keys(z).filter((k) => a[k] !== z[k]).map((k) => `${HISTORY_LABELS[k]}: ${a[k] || '—'} → ${z[k] || '—'}`);
+    logActivity(b, group.id, {
+      type: 'expense_edited', memberId: actor, expenseId: expense.id,
+      summary: `${who} edited “${describeExpense(expense, members)}”`, changes, before: a, after: z,
+    });
+  }
+  bg(b.commit(), 'save expense');
+}
+
+export function setExpenseDeleted(group: Group, members: Member[], e: Expense, deleted: boolean, actor: string | null) {
+  const b = writeBatch(db);
+  b.update(doc(db, 'groups', group.id, 'expenses', e.id), { deleted, updatedAt: Date.now(), updatedBy: actor });
+  const who = nameOf(members, actor);
+  logActivity(b, group.id, {
+    type: deleted ? 'expense_deleted' : 'expense_restored', memberId: actor, expenseId: e.id,
+    summary: `${who} ${deleted ? 'deleted' : 'restored'} “${describeExpense(e, members)}” (${formatMoney(e.groupAmount, group.currency)})`,
+  });
+  bg(b.commit(), deleted ? 'delete expense' : 'restore expense');
+}
+
+export function addComment(group: Group, members: Member[], e: Expense, memberId: string | null, text: string) {
+  const b = writeBatch(db);
+  b.set(doc(collection(db, 'groups', group.id, 'expenses', e.id, 'comments')), { memberId, text: text.trim(), createdAt: Date.now() });
+  logActivity(b, group.id, { type: 'comment', memberId, expenseId: e.id, summary: `${nameOf(members, memberId)} commented on “${describeExpense(e, members)}”: ${text.trim().slice(0, 80)}` });
+  bg(b.commit(), 'comment');
+}
+
+export async function loadReceipt(groupId: string, expenseId: string): Promise<string | null> {
+  const snap = await getDoc(doc(db, 'groups', groupId, 'receipts', expenseId));
+  return snap.exists() ? (snap.data().data as string) : null;
+}
+
+/** Delete a group and everything in it. Needs a connection. */
+export async function deleteGroup(groupId: string) {
+  const subs = ['expenses', 'members', 'activity', 'receipts'];
+  const refs = [];
+  const expSnap = await getDocs(collection(db, 'groups', groupId, 'expenses'));
+  for (const e of expSnap.docs) {
+    const cs = await getDocs(collection(db, 'groups', groupId, 'expenses', e.id, 'comments'));
+    refs.push(...cs.docs.map((d) => d.ref));
+  }
+  for (const s of subs) {
+    const snap = s === 'expenses' ? expSnap : await getDocs(collection(db, 'groups', groupId, s));
+    refs.push(...snap.docs.map((d) => d.ref));
+  }
+  for (let i = 0; i < refs.length; i += 400) {
+    const b = writeBatch(db);
+    refs.slice(i, i + 400).forEach((r) => b.delete(r));
+    await b.commit();
+  }
+  await deleteDoc(doc(db, 'groups', groupId));
+  const map = prefs.getRecoveryMap();
+  delete map[groupId];
+  prefs.setRecoveryMap(map);
+}
+
+/**
+ * Create due copies of recurring expenses. A transaction plus deterministic copy ids
+ * guarantees two phones opening the app at once don't create duplicates.
+ */
+export async function processRecurring(group: Group, expenses: Expense[], members: Member[], actor: string | null): Promise<number> {
+  if (!navigator.onLine) return 0;
+  const today = todayISO();
+  let created = 0;
+  for (const tpl of expenses) {
+    if (tpl.deleted || !tpl.recurring || tpl.recurring.nextDate > today) continue;
+    const ref = doc(db, 'groups', group.id, 'expenses', tpl.id);
+    try {
+      created += await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return 0;
+        const cur = { id: snap.id, ...(snap.data() as Omit<Expense, 'id'>) };
+        if (cur.deleted || !cur.recurring || cur.recurring.nextDate > today) return 0;
+        const anchor = parseISO(cur.date).getDate();
+        const { dates, next } = dueOccurrences(cur.recurring.nextDate, cur.recurring.freq, today, anchor);
+        const copyRefs = dates.map((d) => doc(db, 'groups', group.id, 'expenses', `${cur.id}_r${d}`));
+        const existing = await Promise.all(copyRefs.map((r) => tx.get(r)));
+        let n = 0;
+        dates.forEach((d, i) => {
+          if (existing[i].exists()) return;
+          const { id: _omit, ...base } = cur;
+          void _omit;
+          tx.set(copyRefs[i], {
+            ...base, date: d, recurring: null, recurringSourceId: cur.id, hasReceipt: false,
+            createdAt: Date.now(), createdBy: actor ?? cur.createdBy, updatedAt: null, updatedBy: null, deleted: false,
+          });
+          tx.set(activityRef(group.id), {
+            type: 'expense_added', memberId: actor, expenseId: copyRefs[i].id, uid: uid(), createdAt: Date.now(),
+            summary: `Repeating expense “${cur.description}” added for ${d} (${formatMoney(cur.groupAmount, group.currency)})`,
+          });
+          n++;
+        });
+        tx.update(ref, { 'recurring.nextDate': next });
+        return n;
+      });
+    } catch (e) {
+      console.warn('recurring', e);
+    }
+  }
+  void members;
+  return created;
+}
+
+/** Re-claim a member on this device after joining (used by recovery codes). */
+export async function restoreMembership(groupId: string, inviteCode: string, memberId: string) {
+  const member = await isGroupMember(groupId);
+  if (!member) await joinGroup(groupId, inviteCode);
+  await withTimeout(updateDoc(doc(db, 'groups', groupId, 'members', memberId), { claimedBy: uid() }), 15000);
+  rememberRecovery(groupId, inviteCode, memberId);
+}

@@ -1,0 +1,164 @@
+// End-to-end run of the README manual test script against the local emulators.
+//   terminal 1: npm run emulators
+//   terminal 2: npm run dev:emulator
+//   terminal 3: node scripts/e2e.mjs            (uses the preinstalled Playwright)
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+
+const BASE = process.env.BASE_URL ?? 'http://localhost:5173';
+const SHOTS = process.env.SHOTS; // optional folder for screenshots
+const browser = await chromium.launch();
+const step = (s) => console.log('•', s);
+
+async function device(name) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  // deterministic exchange rate for the test
+  await ctx.route(/frankfurter\.app|open\.er-api\.com/, (r) => r.fulfill({ json: { base: 'EUR', rates: { SGD: 1.455 }, result: 'success' } }));
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => console.error(`[${name}] pageerror`, e.message));
+  await page.goto(BASE + '/');
+  await page.getByLabel("What's your name?").fill(name);
+  await page.getByRole('button', { name: 'Get started' }).click();
+  return { ctx, page };
+}
+const shot = async (page, n) => SHOTS && page.screenshot({ path: `${SHOTS}/${n}.png` });
+
+async function addExpense(page, { desc, amount, currency, payer, without = [], shares }) {
+  await page.getByRole('link', { name: 'Add expense' }).click();
+  await page.getByLabel('Description').fill(desc);
+  if (currency) {
+    await page.getByRole('button', { name: /^Currency .* Change$/ }).click();
+    await page.getByLabel('Search currencies').fill(currency);
+    await page.getByRole('button', { name: new RegExp(`^${currency}`) }).first().click();
+    await page.getByLabel('Exchange rate').and(page.locator('[value="1.455"]')).waitFor();
+  }
+  await page.getByLabel('Amount').fill(amount);
+  for (const w of without) await page.getByRole('button', { name: new RegExp(`^${w}( \\(you\\))?$`), pressed: true }).click();
+  if (payer) {
+    await page.getByRole('button', { name: /^you$/ }).click();
+    await page.getByRole('dialog').locator('li', { hasText: payer }).getByRole('button').click();
+  }
+  if (shares) {
+    await page.getByRole('button', { name: 'equally' }).click();
+    await page.getByRole('tab', { name: /Shares/ }).click();
+    for (const [who, n] of Object.entries(shares)) await page.getByLabel(`${who} shares`).fill(String(n));
+    await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+  }
+  await page.getByRole('button', { name: 'Save' }).first().click();
+  await page.getByText('Added').first().waitFor();
+}
+
+async function balances(page) {
+  const out = {};
+  await page.getByRole('link', { name: 'Balances' }).click();
+  await page.locator('a[aria-label*=":"]').first().waitFor();
+  for (const l of await page.locator('a[aria-label*=":"]').all()) {
+    const label = await l.getAttribute('aria-label');
+    const [, who, verb, amt] = label.match(/^(\w+): (is owed|owes|settled up) ?(.*)$/);
+    const v = amt ? Number(amt.replace(/[^\d.]/g, '')) : 0;
+    out[who] = verb === 'owes' ? -v : v;
+  }
+  await page.goBack();
+  return out;
+}
+
+// 1. Create the group
+step('create group "Test trip" (SGD) with Simon, Alex, Sam');
+const A = await device('Simon');
+const pa = A.page;
+await pa.getByRole('button', { name: /New group/ }).first().click();
+await pa.getByLabel('Group name').fill('Test trip');
+await pa.getByLabel('Member 2 name').fill('Alex');
+await pa.getByRole('button', { name: 'Add person' }).click();
+await pa.getByLabel('Member 3 name').fill('Sam');
+await pa.getByRole('button', { name: 'Create group' }).click();
+await pa.getByText('No expenses yet').waitFor();
+
+// 2. Expenses
+step('add Dinner S$90 paid by Simon split equally');
+await addExpense(pa, { desc: 'Dinner', amount: '90' });
+step('add Taxi €30 paid by Alex, split Simon + Alex');
+await addExpense(pa, { desc: 'Taxi', amount: '30', currency: 'EUR', payer: 'Alex', without: ['Sam'] });
+step('add Hotel S$300 paid by Sam, shares 2:1:1');
+await addExpense(pa, { desc: 'Hotel', amount: '300', payer: 'Sam', shares: { Simon: 2, Alex: 1, Sam: 1 } });
+await pa.getByText('€30.00 · rate 1.455').waitFor();
+await shot(pa, '01-group');
+
+// 3. Balances add up to zero; taxi uses the shown rate (30 × 1.455 = 43.65)
+step('check balances');
+let b = await balances(pa);
+console.log('  balances', b);
+assert.deepEqual(b, { Sam: 195, Alex: -83.17, Simon: -111.83 });
+assert.equal(Math.round((b.Sam + b.Alex + b.Simon) * 100), 0);
+
+// 4. Me / All
+step('Me/All filter hides expenses I am not in');
+await addExpense(pa, { desc: 'Snacks', amount: '10', payer: 'Sam', without: ['Simon'] });
+await pa.getByRole('radio', { name: 'All' }).click();
+await pa.getByText('Snacks').waitFor();
+await pa.getByRole('radio', { name: 'Me' }).click();
+await pa.getByText('Snacks').waitFor({ state: 'detached' });
+assert.equal(await pa.getByText('Dinner').count(), 1);
+await pa.getByRole('radio', { name: 'All' }).click();
+
+// 5. Settle up
+step('settle up shows fewest payments; record one');
+await pa.getByRole('link', { name: 'Settle up' }).click();
+const cards = pa.getByRole('link', { name: 'Record payment' });
+await cards.first().waitFor();
+assert.equal(await cards.count(), 2);
+await shot(pa, '02-settle');
+await cards.first().click();
+await pa.getByRole('button', { name: 'Record payment' }).click();
+await pa.getByText(/Recorded:/).waitFor();
+b = await balances(pa);
+console.log('  after payment', b);
+assert.equal(Object.values(b).filter((v) => v !== 0).length, 2);
+
+// 6. Second device joins via invite link, claims Alex, adds an expense live
+step('second device joins via invite link as Alex');
+await pa.getByRole('button', { name: 'Group settings' }).click();
+const link = (await pa.locator('p.select-all').innerText()).trim();
+await pa.goBack();
+const B = await device('Alex');
+const pb = B.page;
+await pb.goto(link);
+await pb.getByText('Which one are you?').waitFor({ timeout: 20000 });
+await pb.locator('li', { hasText: 'Alex' }).getByRole('button').click();
+await pb.getByText('Dinner').waitFor();
+await addExpense(pb, { desc: 'Coffee from Alex', amount: '12' });
+step('first device sees it live');
+await pa.getByText('Coffee from Alex').waitFor({ timeout: 10000 });
+
+// 7. Offline then sync
+step('offline add, then sync');
+await A.ctx.setOffline(true);
+await pa.evaluate(() => window.dispatchEvent(new Event('offline')));
+await pa.getByText('Offline – changes will sync').waitFor();
+await addExpense(pa, { desc: 'Offline ice cream', amount: '8' });
+await pa.getByText('Offline ice cream').waitFor();
+await shot(pa, '03-offline');
+await A.ctx.setOffline(false);
+await pa.evaluate(() => window.dispatchEvent(new Event('online')));
+await pb.getByText('Offline ice cream').waitFor({ timeout: 20000 });
+
+// Extras: activity feed, detail + comment, delete + undo
+step('detail, comment, delete with undo, activity');
+await pb.getByText('Offline ice cream').click();
+await pb.getByRole('textbox', { name: 'Comment' }).fill('Yum');
+await pb.getByRole('button', { name: 'Send comment' }).click();
+await pb.getByText('Yum').waitFor();
+await pb.getByRole('button', { name: 'Delete', exact: true }).first().click();
+await pb.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+await pb.getByRole('button', { name: 'Undo' }).last().click();
+await pb.getByText('Offline ice cream').waitFor();
+await pa.goto(BASE + '/activity');
+await pa.getByText(/Alex commented on/).waitFor();
+await shot(pa, '04-activity');
+await pa.goto(BASE + '/');
+await shot(pa, '05-home');
+
+console.log('\nALL E2E STEPS PASSED');
+await browser.close();
