@@ -6,7 +6,7 @@ import { randomId } from '../lib/id';
 import { formatMoney } from '../lib/money';
 import { dueOccurrences, parseISO, todayISO } from '../lib/dates';
 import { prefs } from '../lib/prefs';
-import type { Activity, Expense, Group, GroupType, Member } from '../lib/types';
+import type { Activity, Expense, Group, GroupType, Member, PaymentDetail } from '../lib/types';
 
 /**
  * Writes are fire-and-forget: Firestore applies them to the local cache immediately
@@ -41,10 +41,13 @@ function rememberRecovery(groupId: string, inviteCode: string, memberId: string)
 }
 
 export function newMember(name: string, colorIndex: number, claimedBy: string | null = null): Omit<Member, 'id'> {
-  return { name: name.trim(), emoji: '', colorIndex: colorIndex % MEMBER_COLORS, defaultShares: 1, claimedBy, active: true, createdAt: Date.now() + colorIndex };
+  return {
+    name: name.trim(), emoji: '', colorIndex: colorIndex % MEMBER_COLORS, defaultShares: 1, claimedBy, active: true, createdAt: Date.now() + colorIndex,
+    paymentDetails: claimedBy ? prefs.getPaymentDetails() : [],
+  };
 }
 
-export function createGroup(input: { name: string; emoji: string; type: GroupType; currency: string; coverColor: string; myName: string; others: string[] }): string {
+export function createGroup(input: { name: string; emoji: string; type: GroupType; currency: string; settleCurrency: string; coverColor: string; myName: string; others: string[] }): string {
   const gRef = doc(collection(db, 'groups'));
   const inviteCode = randomId(10);
   const group: Omit<Group, 'id'> = {
@@ -53,6 +56,7 @@ export function createGroup(input: { name: string; emoji: string; type: GroupTyp
     coverColor: input.coverColor,
     type: input.type,
     currency: input.currency,
+    settleCurrency: input.settleCurrency,
     simplifyDebts: true,
     createdAt: Date.now(),
     createdBy: uid(),
@@ -97,7 +101,9 @@ export function claimMember(group: Group, members: Member[], memberId: string, a
   for (const m of members) {
     if (m.claimedBy === uid() && m.id !== memberId) b.update(doc(db, 'groups', group.id, 'members', m.id), { claimedBy: null });
   }
-  b.update(doc(db, 'groups', group.id, 'members', memberId), { claimedBy: uid() });
+  const target = members.find((x) => x.id === memberId);
+  const mine = prefs.getPaymentDetails();
+  b.update(doc(db, 'groups', group.id, 'members', memberId), { claimedBy: uid(), ...(mine.length && !target?.paymentDetails?.length ? { paymentDetails: mine } : {}) });
   if (announce) {
     const m = members.find((x) => x.id === memberId);
     if (m) logActivity(b, group.id, { type: 'member_joined', memberId, summary: `${m.name} joined the group` });
@@ -188,7 +194,8 @@ export function saveExpense(params: { group: Group; members: Member[]; expense: 
   const amt = formatMoney(expense.groupAmount, group.currency);
   if (!before) {
     if (expense.kind === 'payment') {
-      logActivity(b, group.id, { type: 'payment', memberId: actor, expenseId: expense.id, summary: `${describeExpense(expense, members)} ${amt}` });
+      const orig = expense.currency !== group.currency ? `${formatMoney(expense.amount, expense.currency)} (${amt})` : amt;
+      logActivity(b, group.id, { type: 'payment', memberId: actor, expenseId: expense.id, summary: `${describeExpense(expense, members)} ${orig}` });
     } else {
       logActivity(b, group.id, { type: 'expense_added', memberId: actor, expenseId: expense.id, summary: `${who} added “${expense.description}” (${amt})` });
     }
@@ -304,4 +311,14 @@ export async function restoreMembership(groupId: string, inviteCode: string, mem
   if (!member) await joinGroup(groupId, inviteCode);
   await withTimeout(updateDoc(doc(db, 'groups', groupId, 'members', memberId), { claimedBy: uid() }), 15000);
   rememberRecovery(groupId, inviteCode, memberId);
+}
+
+/** Save my payment details on this device and on every member I am in all my groups. */
+export function saveMyPaymentDetails(details: PaymentDetail[], mine: { groupId: string; memberId: string }[]) {
+  const clean = details.filter((d) => d.value.trim()).map((d) => ({ ...d, method: d.method.trim(), value: d.value.trim(), currency: d.currency || '' }));
+  prefs.setPaymentDetails(clean);
+  if (mine.length === 0) return;
+  const b = writeBatch(db);
+  for (const m of mine) b.update(doc(db, 'groups', m.groupId, 'members', m.memberId), { paymentDetails: clean });
+  bg(b.commit(), 'payment details');
 }

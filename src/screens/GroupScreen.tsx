@@ -16,6 +16,8 @@ import { formatMoney, toDecimalString } from '../lib/money';
 import { prefs } from '../lib/prefs';
 import { shareFile } from '../lib/share';
 import { usePrefs } from '../lib/usePrefs';
+import { useRate } from '../lib/useRate';
+import { toSettle } from '../lib/settle';
 import NotFound from './NotFound';
 
 export default function GroupScreen() {
@@ -28,6 +30,8 @@ export default function GroupScreen() {
   const summary = useSummary(group, members, expenses, me);
   const { meFilter } = usePrefs();
   const [searchOpen, setSearchOpen] = useState(false);
+  const settleCur = group?.settleCurrency || group?.currency || 'SGD';
+  const fx = useRate(settleCur, group?.currency ?? settleCur);
   const [q, setQ] = useState('');
 
   const filtered = useMemo(() => {
@@ -98,6 +102,9 @@ export default function GroupScreen() {
           ) : (
             <>
               <BalanceWords amount={summary.myBalance} currency={group.currency} size="hero" />
+              {settleCur !== group.currency && fx.rateOk && summary.myBalance !== 0 && (
+                <p className="mt-1 text-[15px] font-semibold text-ink2">≈ {formatMoney(Math.abs(toSettle(summary.myBalance, group.currency, settleCur, fx.rate)), settleCur)} in {settleCur}</p>
+              )}
               <ul className="mt-3 space-y-0.5">
                 {summary.myLines.map((l) => (
                   <li key={l.memberId} className={cx('text-[15px] font-medium', balanceTone(l.amount))}>

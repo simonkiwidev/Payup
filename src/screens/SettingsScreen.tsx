@@ -1,10 +1,12 @@
 import { ChevronRight, Copy, KeyRound, Loader2, Moon, Smartphone, Sun } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CurrencyPicker } from '../components/pickers';
 import { useToast } from '../components/toast';
 import { Button, Field, Header, Modal, Screen, SectionTitle, Segmented, inputCls } from '../components/ui';
-import { restoreMembership } from '../data/api';
+import { restoreMembership, saveMyPaymentDetails } from '../data/api';
+import { PaymentDetailsEditor } from '../components/PaymentDetailsEditor';
+import type { PaymentDetail } from '../lib/types';
 import { myMemberId, useStore } from '../data/store';
 import { currencyName } from '../lib/currencies';
 import { prefs, type Theme } from '../lib/prefs';
@@ -21,6 +23,15 @@ export default function SettingsScreen() {
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [code, setCode] = useState('');
   const [restoring, setRestoring] = useState(false);
+  const [payDetails, setPayDetails] = useState<PaymentDetail[]>(() => prefs.getPaymentDetails());
+  const savedDetails = JSON.stringify(prefs.getPaymentDetails());
+  useEffect(() => {
+    if (location.hash === '#pay-me') document.getElementById('pay-me')?.scrollIntoView({ block: 'start' });
+  }, []);
+  const myMembers = store.groups.flatMap((g) => {
+    const mid = myMemberId(store.members[g.id], store.uid);
+    return mid ? [{ groupId: g.id, memberId: mid }] : [];
+  });
 
   const recovery = useMemo(() => {
     const map = { ...prefs.getRecoveryMap() };
@@ -89,6 +100,27 @@ export default function SettingsScreen() {
             ]}
           />
         </div>
+      </div>
+
+      <SectionTitle>
+        <span id="pay-me" className="scroll-mt-20">How people can pay you</span>
+      </SectionTitle>
+      <div className="card mx-4 space-y-3 p-4">
+        <p className="text-[14px] text-ink2">
+          Shown on Settle up and added to reminders, so friends know where to send money. Pick a currency for each one (e.g. PayNow for SGD, a bank account for NZD) and PayUp shows the right one. Only people in your groups can see them.
+        </p>
+        <PaymentDetailsEditor value={payDetails} onChange={setPayDetails} />
+        <Button
+          block
+          disabled={JSON.stringify(payDetails.filter((d) => d.value.trim())) === savedDetails}
+          onClick={() => {
+            saveMyPaymentDetails(payDetails, myMembers);
+            setPayDetails(prefs.getPaymentDetails());
+            toast(myMembers.length ? `Saved to ${myMembers.length} group${myMembers.length === 1 ? '' : 's'}` : 'Saved');
+          }}
+        >
+          Save payment details
+        </Button>
       </div>
 
       <SectionTitle>Who you are in each group</SectionTitle>

@@ -18,6 +18,8 @@ function set(key: string, v: string | null) {
   window.dispatchEvent(new CustomEvent('payup-prefs', { detail: key }));
 }
 
+import type { PaymentDetail } from './types';
+
 export type Theme = 'system' | 'light' | 'dark';
 
 export const prefs = {
@@ -33,6 +35,14 @@ export const prefs = {
   setActivitySeen: (v: number) => set('activitySeen', String(v)),
   getMeFilter: () => (get('meFilter') ?? 'all') as 'me' | 'all',
   setMeFilter: (v: 'me' | 'all') => set('meFilter', v),
+  getPaymentDetails: (): PaymentDetail[] => {
+    try {
+      return JSON.parse(get('paymentDetails') ?? '[]');
+    } catch {
+      return [];
+    }
+  },
+  setPaymentDetails: (v: PaymentDetail[]) => set('paymentDetails', JSON.stringify(v)),
   getRecoveryMap: (): Record<string, { c: string; m: string }> => {
     try {
       return JSON.parse(get('recovery') ?? '{}');

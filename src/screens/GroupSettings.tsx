@@ -10,7 +10,8 @@ import { addMember, claimMember, deleteGroup, updateGroup, updateMember } from '
 import { useGroupData } from '../data/store';
 import { currencyName } from '../lib/currencies';
 import { shareText } from '../lib/share';
-import type { Member } from '../lib/types';
+import type { Member, PaymentDetail } from '../lib/types';
+import { PaymentDetailsEditor } from '../components/PaymentDetailsEditor';
 import NotFound from './NotFound';
 
 export default function GroupSettings() {
@@ -21,6 +22,7 @@ export default function GroupSettings() {
   const { group, members, allExpenses, me, groupsLoaded, loaded } = useGroupData(groupId);
   const [name, setName] = useState('');
   const [pickCur, setPickCur] = useState(false);
+  const [pickSettle, setPickSettle] = useState(false);
   const [newMember, setNewMember] = useState('');
   const [editing, setEditing] = useState<Member | null>(null);
   const [qr, setQr] = useState<string | null>(null);
@@ -104,6 +106,14 @@ export default function GroupSettings() {
             {!hasExpenses && <span className="font-semibold text-primary-text">Change</span>}
           </button>
         </Field>
+        <Field label="Settle-up currency" hint="The currency you pay each other back in. Change it any time, e.g. at the end of a trip.">
+          <button type="button" className={inputCls + ' flex items-center justify-between text-left'} onClick={() => setPickSettle(true)}>
+            <span>
+              <b>{group.settleCurrency || group.currency}</b> · {currencyName(group.settleCurrency || group.currency)}
+            </span>
+            <span className="font-semibold text-primary-text">Change</span>
+          </button>
+        </Field>
         <Toggle checked={group.simplifyDebts} onChange={(v) => updateGroup(group.id, { simplifyDebts: v }, me, `${myName} turned simplify debts ${v ? 'on' : 'off'}`)} label="Simplify debts" description="Combine debts so the group settles with the fewest payments." />
       </div>
 
@@ -121,6 +131,7 @@ export default function GroupSettings() {
                 {m.id === me ? 'You (this device)' : m.claimedBy ? 'Linked to a device' : 'Not linked yet'}
                 {!m.active && ' · inactive'}
                 {m.defaultShares !== 1 && ` · ${m.defaultShares} shares`}
+                {m.paymentDetails?.length ? ` · ${m.paymentDetails.length} payment method${m.paymentDetails.length === 1 ? '' : 's'}` : ''}
               </span>
             </span>
             {m.id !== me && m.active && (
@@ -161,11 +172,12 @@ export default function GroupSettings() {
       </div>
 
       <CurrencyPicker open={pickCur} value={group.currency} onClose={() => setPickCur(false)} onPick={(c) => updateGroup(group.id, { currency: c }, me, `${myName} changed the currency to ${c}`)} />
+      <CurrencyPicker open={pickSettle} value={group.settleCurrency || group.currency} onClose={() => setPickSettle(false)} onPick={(c) => updateGroup(group.id, { settleCurrency: c }, me, `${myName} set the settle-up currency to ${c}`)} />
       <Modal open={Boolean(qr)} onClose={() => setQr(null)} title="Scan to join">
         {qr && <img src={qr} alt={`QR code for the invite link to ${group.name}`} className="mx-auto w-full max-w-xs rounded-2xl" />}
         <p className="mt-3 text-center text-ink2">Point a phone camera at this code to join “{group.name}”.</p>
       </Modal>
-      {editing && <MemberEditor key={editing.id} member={editing} groupId={group.id} onClose={() => setEditing(null)} />}
+      {editing && <MemberEditor key={editing.id} member={editing} groupId={group.id} isMe={editing.id === me} onClose={() => setEditing(null)} />}
       <Confirm
         open={confirmDelete}
         onClose={() => { setConfirmDelete(false); setDeleteText(''); }}
@@ -199,7 +211,8 @@ export default function GroupSettings() {
   );
 }
 
-function MemberEditor({ member, groupId, onClose }: { member: Member; groupId: string; onClose: () => void }) {
+function MemberEditor({ member, groupId, onClose, isMe }: { member: Member; groupId: string; onClose: () => void; isMe: boolean }) {
+  const [details, setDetails] = useState<PaymentDetail[]>(member.paymentDetails ?? []);
   const [name, setName] = useState(member.name);
   const [emoji, setEmoji] = useState(member.emoji);
   const [shares, setShares] = useState(String(member.defaultShares ?? 1));
@@ -214,7 +227,8 @@ function MemberEditor({ member, groupId, onClose }: { member: Member; groupId: s
           block
           disabled={!valid}
           onClick={() => {
-            updateMember(groupId, member.id, { name: name.trim(), emoji: emoji.trim().slice(0, 4), defaultShares: Number(shares) });
+            const clean = details.filter((d) => d.value.trim()).map((d) => ({ ...d, method: d.method.trim(), value: d.value.trim(), currency: d.currency || '' }));
+            updateMember(groupId, member.id, { name: name.trim(), emoji: emoji.trim().slice(0, 4), defaultShares: Number(shares), paymentDetails: clean });
             onClose();
           }}
         >
@@ -232,6 +246,13 @@ function MemberEditor({ member, groupId, onClose }: { member: Member; groupId: s
         <Field label="Default shares" hint="Used as the starting value when splitting by shares (e.g. 2 for a couple).">
           <input className={inputCls} inputMode="decimal" value={shares} onChange={(e) => setShares(e.target.value)} />
         </Field>
+        <div>
+          <span className="mb-1 block text-[13px] font-semibold text-ink2">How to pay {isMe ? 'you' : member.name}</span>
+          <p className="mb-2 text-[13px] text-ink2">
+            {isMe ? 'Only for this group. To set them for all your groups at once, use Settings → How people can pay you.' : 'Visible to everyone in this group.'}
+          </p>
+          <PaymentDetailsEditor value={details} onChange={setDetails} />
+        </div>
         <Button variant="secondary" block onClick={() => { updateMember(groupId, member.id, { active: !member.active }); onClose(); }}>
           {member.active ? <UserMinus size={18} aria-hidden /> : <UserPlus size={18} aria-hidden />}
           {member.active ? 'Deactivate (hide from new expenses)' : 'Reactivate'}

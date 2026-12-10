@@ -23,6 +23,9 @@ export default function NewGroup() {
   const [myName, setMyName] = useState(prefs.getName());
   const [others, setOthers] = useState<string[]>(['']);
   const [pickCur, setPickCur] = useState(false);
+  const home = prefs.getDefaultCurrency();
+  const [settleCurrency, setSettleCurrency] = useState<string | null>(null); // null = my home currency
+  const [pickSettle, setPickSettle] = useState(false);
 
   const canSave = name.trim() && myName.trim() && uid;
 
@@ -34,7 +37,7 @@ export default function NewGroup() {
         onSubmit={(e) => {
           e.preventDefault();
           if (!canSave) return;
-          const id = createGroup({ name, emoji, type, currency, coverColor: color, myName, others: others.filter((o) => o.trim()) });
+          const id = createGroup({ name, emoji, type, currency, settleCurrency: settleCurrency ?? home, coverColor: color, myName, others: others.filter((o) => o.trim()) });
           nav(`/g/${id}`, { replace: true });
         }}
       >
@@ -72,10 +75,19 @@ export default function NewGroup() {
           <span className="mb-2 block text-[13px] font-semibold text-ink2">Cover colour</span>
           <ColorPicker value={color} onChange={setColor} />
         </div>
-        <Field label="Currency" hint="Balances are worked out in this currency. Each expense can still use its own.">
-          <button type="button" className={inputCls + ' flex items-center justify-between text-left'} onClick={() => setPickCur(true)}>
+        <Field label="Expenses usually in" hint="New expenses start in this currency, and balances are kept in it. Any expense can still use another currency.">
+          <button type="button" className={inputCls + ' flex items-center justify-between text-left'} onClick={() => setPickCur(true)} aria-label={`Expense currency ${currency}. Change`}>
             <span>
               <b>{currency}</b> · {currencyName(currency)}
+            </span>
+            <span className="text-primary-text font-semibold">Change</span>
+          </button>
+        </Field>
+        <Field label="Settle up in" hint="The currency you'll pay each other back in, e.g. spend in THB on the trip, settle in SGD at home. You can change it any time.">
+          <button type="button" className={inputCls + ' flex items-center justify-between text-left'} onClick={() => setPickSettle(true)} aria-label={`Settle-up currency ${settleCurrency ?? home}. Change`}>
+            <span>
+              <b>{settleCurrency ?? home}</b> · {currencyName(settleCurrency ?? home)}
+              {(settleCurrency ?? home) === currency ? <span className="text-ink2"> (same)</span> : !settleCurrency && <span className="text-ink2"> (your home currency)</span>}
             </span>
             <span className="text-primary-text font-semibold">Change</span>
           </button>
@@ -115,6 +127,7 @@ export default function NewGroup() {
         </Button>
       </form>
       <CurrencyPicker open={pickCur} value={currency} onClose={() => setPickCur(false)} onPick={setCurrency} />
+      <CurrencyPicker open={pickSettle} value={settleCurrency ?? home} onClose={() => setPickSettle(false)} onPick={(c) => setSettleCurrency(c)} />
     </Screen>
   );
 }

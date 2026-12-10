@@ -7,6 +7,8 @@ Group expense splitting that works like Splitwise, with:
 - **Me / All filter** on every expense list. "Me" shows only expenses you paid for or have a share in.
 - **Proper multi-currency.** Each expense keeps its own currency plus an exchange rate to the group currency. The rate is fetched automatically and can be edited.
 - **Simplify debts** (fewest payments) on by default, with a toggle.
+- **Settle up in a different currency.** Spend in THB on the trip, pay each other back in SGD at home. Each group has a settle-up currency (defaults to your home currency), changeable any time from the Settle up screen.
+- **Payment details.** Add "how to pay me" (e.g. PayNow for SGD, a bank account for NZD) once in Settings. Settle up shows the right one for the currency, with a copy button, and it's added to reminders.
 - **Colour-blind friendly.** Blue/orange instead of red/green, and meaning is never shown by colour alone: there's always a +/− sign, words ("you're owed", "you owe") and/or an arrow.
 - Installable PWA that works offline and syncs live between phones.
 
@@ -100,6 +102,12 @@ Install check: open the deployed site in Safari on iPhone → Share → Add to H
 - **Simplify on:** net balance per person, settle exact equal-and-opposite pairs first, then repeatedly match the largest creditor with the largest debtor.
 - **Simplify off:** within each expense, the people who owe pay the people who paid (in stable order); debts are then netted per pair of people.
 
+### Settle-up currency
+Balances are kept in the group currency (e.g. THB). On Settle up, suggested payments are converted to the settle-up currency (e.g. SGD) at today's rate, which you can edit if you agreed another. Recording a payment stores the amount paid in SGD plus the rate, and takes the converted amount off the THB balance. Paying exactly the suggested amount clears the debt to the last satang despite rounding. The group screen also shows "≈ S$37.88 in SGD" under your balance.
+
+### Payment details
+Each member can have a list of payment methods (method, details, optional currency). Set yours in Settings → How people can pay you; it's copied to your member in every group you're in (and to groups you join later). You can also edit them per group in Group settings → Members. They're visible only to people in the group.
+
 ### Exchange rates
 `api.frankfurter.app` → fallback `open.er-api.com` → ask the user to type the rate. Rates are cached in localStorage for 12 hours; an older cached rate is used when offline. An expense saved without any fetched rate is marked **rate to confirm**.
 
@@ -126,6 +134,7 @@ As in the spec: `groups/{groupId}` with `members`, `expenses` (+ `comments`), `a
 - **Inactive members** are hidden from new expenses but kept in history and balances.
 - **Lighthouse:** Lighthouse 12+ no longer has a "PWA" category. The installability requirements are met and checked: web manifest (name, `display: standalone`, `theme_color #2563EB`, 192/512/maskable icons), a service worker that controls the page and precaches the app shell, and deep links that load offline.
 - **Bundle size:** Firebase (Auth + Firestore with persistence) is most of the ~1 MB JS bundle. The service worker precaches it, so it loads instantly after the first visit.
+- **Settle-up conversion uses one rate at settle time** (today's, or the one you type). Individual expenses in other currencies still use their own rate from when they were added.
 - **Exchange-rate providers** are free, keyless public APIs. If both are unreachable, you type the rate.
 
 ## 7. Project layout

@@ -39,8 +39,13 @@ export function ExpenseRow({ e, group, members, me }: { e: Expense; group: Group
             <span className="truncate">{to === me ? 'you' : name(to)}</span>
           </span>
           <span className="block text-[13px] text-ink2">
-            {name(from)} paid {to === me ? 'you' : name(to)} {formatMoney(e.groupAmount, cur)}
+            {name(from)} paid {to === me ? 'you' : name(to)} {formatMoney(foreign ? e.amount : e.groupAmount, foreign ? e.currency : cur)}
           </span>
+          {foreign && (
+            <span className="block truncate text-[12px] text-ink2">
+              = {formatMoney(e.groupAmount, cur)} · rate {formatRate(e.fxRate)}
+            </span>
+          )}
         </span>
         <span className={cx('shrink-0 text-right', !mine && 'text-muted')}>
           <span className={cx('block text-[12px] font-semibold', mine && (from === me ? 'text-owed' : 'text-owe'))}>{!mine ? 'not involved' : from === me ? 'you paid' : 'you received'}</span>

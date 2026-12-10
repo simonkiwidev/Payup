@@ -15,7 +15,11 @@ const step = (s) => console.log('•', s);
 async function device(name) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
   // deterministic exchange rate for the test
-  await ctx.route(/frankfurter\.app|open\.er-api\.com/, (r) => r.fulfill({ json: { base: 'EUR', rates: { SGD: 1.455 }, result: 'success' } }));
+  await ctx.route(/frankfurter\.app|open\.er-api\.com/, (r) => {
+    const from = /from=([A-Z]{3})/.exec(r.request().url())?.[1] ?? /latest\/([A-Z]{3})/.exec(r.request().url())?.[1];
+    const rates = from === 'SGD' ? { THB: 26.4, EUR: 0.687 } : from === 'THB' ? { SGD: 0.0379 } : { SGD: 1.455 };
+    return r.fulfill({ json: { base: from, rates, result: 'success' } });
+  });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.error(`[${name}] pageerror`, e.message));
   await page.goto(BASE + '/');
@@ -159,6 +163,45 @@ await pa.getByText(/Alex commented on/).waitFor();
 await shot(pa, '04-activity');
 await pa.goto(BASE + '/');
 await shot(pa, '05-home');
+
+// 8. Trip in THB, settle in SGD, with payment details
+step('THB trip settled in SGD, with PayNow details');
+await pa.goto(BASE + '/settings');
+await pa.getByRole('button', { name: 'Add a way to pay' }).click();
+await pa.getByLabel('Payment details 1').fill('9123 4567');
+await pa.getByRole('button', { name: /Currency for payment method 1/ }).click();
+await pa.getByLabel('Search currencies').fill('SGD');
+await pa.getByRole('button', { name: /^SGD/ }).first().click();
+await pa.getByRole('button', { name: 'Save payment details' }).click();
+await pa.getByText(/Saved to/).waitFor();
+await pa.goto(BASE + '/new-group');
+await pa.getByLabel('Group name').fill('Bangkok');
+await pa.getByLabel('Member 2 name').fill('Alex');
+await pa.getByRole('button', { name: /^Expense currency SGD/ }).click();
+await pa.getByLabel('Search currencies').fill('THB');
+await pa.getByRole('button', { name: /^THB/ }).first().click();
+await pa.getByText('(your home currency)').waitFor();
+await pa.getByRole('button', { name: 'Create group' }).click();
+await pa.getByText('No expenses yet').waitFor();
+await addExpense(pa, { desc: 'Street food', amount: '2000' });
+await pa.getByText('≈ S$37.88 in SGD').waitFor(); // ฿1,000 owed to me ÷ 26.4
+await pa.getByRole('link', { name: 'Settle up' }).click();
+await pa.getByText('S$37.88').first().waitFor();
+await pa.getByText('= ฿1,000.00').waitFor();
+await pa.getByText('9123 4567').waitFor();
+await shot(pa, '06-settle-sgd');
+await pa.getByRole('link', { name: 'Record payment' }).click();
+await pa.getByLabel('Amount').and(pa.locator('[value="37.88"]')).waitFor();
+await pa.getByRole('button', { name: 'Record payment' }).click();
+await pa.getByText(/Recorded:/).waitFor();
+await pa.getByText('S$37.88').first().waitFor();
+await pa.getByRole('link', { name: 'Settle up' }).click();
+await pa.getByText('All settled up 🎉').waitFor(); // exact clear despite rounding
+step('switch settle currency to EUR at the end');
+await pa.getByRole('button', { name: /Settle-up currency SGD/ }).click();
+await pa.getByLabel('Search currencies').fill('EUR');
+await pa.getByRole('button', { name: /^EUR/ }).first().click();
+await pa.getByRole('button', { name: /Settle-up currency EUR/ }).waitFor();
 
 console.log('\nALL E2E STEPS PASSED');
 await browser.close();

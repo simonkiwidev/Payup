@@ -10,6 +10,8 @@ export interface Group {
   type: GroupType;
   currency: string;
   simplifyDebts: boolean;
+  /** currency to settle up in (defaults to `currency`), e.g. spend in THB, settle in SGD */
+  settleCurrency?: string;
   createdAt: number;
   createdBy: string;
   archived: boolean;
@@ -25,6 +27,8 @@ export interface Member {
   defaultShares: number;
   claimedBy: string | null;
   active: boolean;
+  /** how to pay this person, e.g. PayNow 9123 4567 (SGD) */
+  paymentDetails?: PaymentDetail[];
   createdAt: number;
 }
 
@@ -109,4 +113,14 @@ export interface Transfer {
   from: string;
   to: string;
   amount: number;
+}
+
+export interface PaymentDetail {
+  id: string;
+  /** e.g. "PayNow", "Bank transfer", "PayID", "Wise" */
+  method: string;
+  /** e.g. phone number, account number, link */
+  value: string;
+  /** currency this works for (optional = any) */
+  currency?: string;
 }
