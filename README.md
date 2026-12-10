@@ -67,10 +67,10 @@ npm run build            # type-check + production build
 
 ## 3. Deploy to Cloudflare Pages
 
-1. Cloudflare dashboard → Workers & Pages → Create → Pages → Connect to Git → pick the `payup` repo.
-2. Build command: `npm run build`. Build output directory: `dist`.
+1. Cloudflare dashboard → Workers & Pages → Create → import the `payup` repo from Git.
+2. Build command: `npm run build`. Deploy command: `npx wrangler deploy` (Cloudflare's default). `wrangler.jsonc` tells it to serve the `dist` folder as a single-page app. (A classic Pages project also works: output directory `dist`.)
 3. Environment variables: none needed (the Firebase config is built in). Optionally `NODE_VERSION=22` (also set by `.nvmrc`).
-4. Deploy. `public/_redirects` (`/* /index.html 200`) makes deep links like `/join/...` work.
+4. Deploy. Deep links like `/join/...` work because `wrangler.jsonc` serves `index.html` for any path that isn't a file.
 5. Add the `*.pages.dev` domain to Firebase authorized domains (step 2.6 above).
 
 The Firebase web config isn't secret (it's shipped to every browser); access is controlled by `firestore.rules`.
