@@ -7,6 +7,7 @@ import { summarize } from '../data/derive';
 import { myMemberId, useStore } from '../data/store';
 import { processRecurring } from '../data/api';
 import { formatMoney } from '../lib/money';
+import { ShieldCheck, X } from 'lucide-react';
 import type { Group } from '../lib/types';
 
 interface Row {
@@ -82,6 +83,7 @@ export default function GroupsHome() {
           />
         ) : (
           <>
+            <SignInNudge />
             <OverallCard totals={totals} />
             <div className="flex justify-center px-4 pt-4">
               <Segmented
@@ -240,5 +242,31 @@ function PeopleView({ rows }: { rows: Row[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function SignInNudge() {
+  const { account } = useStore();
+  const [hidden, setHidden] = useState(() => localStorage.getItem('payup.hideSignInNudge') === '1');
+  if (!account?.isAnonymous || hidden) return null;
+  return (
+    <div className="mx-4 mb-3 flex items-start gap-3 rounded-[20px] bg-owed-bg p-4 text-owed">
+      <ShieldCheck size={22} className="mt-0.5 shrink-0" aria-hidden />
+      <Link to="/settings#account" className="flex-1 text-[15px] font-semibold">
+        Sign in with Google or email to keep your groups safe and use them on any device.
+        <span className="mt-1 block underline">Sign in</span>
+      </Link>
+      <button
+        type="button"
+        aria-label="Hide this"
+        className="-mt-2 -mr-2 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full"
+        onClick={() => {
+          localStorage.setItem('payup.hideSignInNudge', '1');
+          setHidden(true);
+        }}
+      >
+        <X size={18} aria-hidden />
+      </button>
+    </div>
   );
 }

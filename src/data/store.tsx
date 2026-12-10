@@ -4,8 +4,17 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { auth, db } from '../lib/firebase';
 import type { Activity, Expense, Group, Member } from '../lib/types';
 
+export interface AccountInfo {
+  isAnonymous: boolean;
+  email: string | null;
+  displayName: string | null;
+  providers: string[];
+  emailVerified: boolean;
+}
+
 export interface StoreState {
   uid: string | null;
+  account: AccountInfo | null;
   authError: string | null;
   groupsLoaded: boolean;
   groups: Group[];
@@ -23,6 +32,7 @@ function sortMembers(ms: Member[]) {
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [uid, setUid] = useState<string | null>(null);
+  const [account, setAccount] = useState<AccountInfo | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [groups, setGroups] = useState<Group[]>([]);
   const [groupsLoaded, setGroupsLoaded] = useState(false);
@@ -34,17 +44,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // anonymous auth in the background
   useEffect(() => {
-    return onAuthStateChanged(auth, (u) => {
+    // linking an anonymous user to Google/email keeps the uid but changes the profile
+    const unsubUser = auth.onIdTokenChanged((u) => {
+      if (u) setAccount({ isAnonymous: u.isAnonymous, email: u.email, displayName: u.displayName, providers: u.providerData.map((p) => p.providerId), emailVerified: u.emailVerified });
+    });
+    const unsubAuth = onAuthStateChanged(auth, (u) => {
       if (u) {
         setUid(u.uid);
+        setAccount({ isAnonymous: u.isAnonymous, email: u.email, displayName: u.displayName, providers: u.providerData.map((p) => p.providerId), emailVerified: u.emailVerified });
         setAuthError(null);
       } else {
         setUid(null);
+        setAccount(null);
+        setGroups([]);
+        setGroupsLoaded(false);
         signInAnonymously(auth).catch((e: { code?: string; message?: string }) => {
           setAuthError(e.code === 'auth/network-request-failed' ? 'offline' : (e.message ?? 'Sign-in failed'));
         });
       }
     });
+    return () => {
+      unsubUser();
+      unsubAuth();
+    };
   }, []);
 
   // retry sign-in when coming back online
@@ -166,8 +188,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<StoreState>(
-    () => ({ uid, authError, groups, groupsLoaded, members, expenses, activity, loadedGroups }),
-    [uid, authError, groups, groupsLoaded, members, expenses, activity, loadedGroups],
+    () => ({ uid, account, authError, groups, groupsLoaded, members, expenses, activity, loadedGroups }),
+    [uid, account, authError, groups, groupsLoaded, members, expenses, activity, loadedGroups],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

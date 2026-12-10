@@ -3,7 +3,8 @@
 Group expense splitting that works like Splitwise, with:
 
 - **No ads, no paywalls, no daily limits.** Every feature is free.
-- **No sign-up.** Open an invite link and tap your name (or "I'm new").
+- **No sign-up needed.** Open an invite link and tap your name (or "I'm new").
+- **Optional accounts.** Sign in with Google or email to keep your groups safe and use them on any phone or computer. Your groups and expenses carry over.
 - **Me / All filter** on every expense list. "Me" shows only expenses you paid for or have a share in.
 - **Proper multi-currency.** Each expense keeps its own currency plus an exchange rate to the group currency. The rate is fetched automatically and can be edited.
 - **Simplify debts** (fewest payments) on by default, with a toggle.
@@ -40,7 +41,7 @@ npm run dev:emulator     # terminal 2: app on http://localhost:5173 using .env.e
 ```bash
 npm test                 # unit tests: money, splits, rounding, multi-payer, FX, balances, simplification, recurring dates, CSV, recovery codes
 npm run test:rules       # Firestore security-rules tests (starts the emulators)
-node scripts/e2e.mjs     # end-to-end run of the manual test script below (needs both emulator terminals running and Playwright)
+node scripts/e2e.mjs     # end-to-end run of the manual test script below, plus settle-up currency and email accounts (needs both emulator terminals running and Playwright)
 npm run build            # type-check + production build
 ```
 
@@ -49,7 +50,7 @@ npm run build            # type-check + production build
 ## 2. Firebase setup
 
 1. Create a project at console.firebase.google.com (free Spark plan is enough).
-2. **Authentication** → Get started → enable **Anonymous**.
+2. **Authentication** → Get started → Sign-in method → enable **Anonymous**, **Google** (public name "PayUp", pick a support email) and **Email/Password**.
 3. **Firestore Database** → Create database (production mode, region `asia-southeast1`).
 4. Add a **Web app** and copy its config into `.env` (local) and Cloudflare (production).
 5. **Deploy the security rules** (do this before sharing the app):
@@ -63,7 +64,7 @@ npm run build            # type-check + production build
 
    Or paste the contents of `firestore.rules` into Firebase console → Firestore → Rules → Publish.
    No composite indexes are needed.
-6. **Authentication → Settings → Authorized domains**: add your `*.pages.dev` domain (and any custom domain).
+6. **Authentication → Settings → Authorized domains**: add your `*.pages.dev` domain (and any custom domain). Google sign-in won't work on a domain that isn't listed.
 
 ## 3. Deploy to Cloudflare Pages
 
@@ -111,11 +112,19 @@ Each member can have a list of payment methods (method, details, optional curren
 ### Exchange rates
 `api.frankfurter.app` → fallback `open.er-api.com` → ask the user to type the rate. Rates are cached in localStorage for 12 hours; an older cached rate is used when offline. An expense saved without any fetched rate is marked **rate to confirm**.
 
+### Accounts (optional)
+- Everyone starts as an anonymous device, so invite links work instantly.
+- **Settings → Account → Continue with Google / email** links that anonymous user to the account. The uid stays the same, so nothing moves.
+- If the account already exists (made on another device), PayUp signs into it and moves this device's groups across: it re-joins each group and re-claims the same member, just like a recovery code.
+- On a new device, "Already use PayUp on another device?" on the welcome screen signs straight in. Because it's the same uid everywhere, you're the same person in every group on every device.
+- Email accounts get an optional verification email and "Forgot password?" reset.
+- Signing out leaves the groups safe in the account; the device goes back to being an empty anonymous device.
+
 ### Identity and security
 - Every device signs in anonymously in the background. A group's `memberUids` lists the devices that joined; the rules only let those devices read or write the group.
 - Joining: the invite link carries `inviteCode`. The joining device writes `joins/{groupId}_{uid}` with the code and adds only its own uid to `memberUids` in the same batch; the rules check the code against the group.
 - "Which one are you?" sets `claimedBy` on a member. Change it any time in Group settings ("This is me").
-- **Recovery code** (Settings → Back up / move to new phone): encodes your name plus, for each group, the group id, invite code and your member id. Entering it on a new device re-joins each group and re-claims the same members.
+- **Recovery code** (Settings → Recovery code, for people who don't want an account): encodes your name plus, for each group, the group id, invite code and your member id. Entering it on a new device re-joins each group and re-claims the same members.
 
 ### Data model
 As in the spec: `groups/{groupId}` with `members`, `expenses` (+ `comments`), `activity` subcollections, plus `receipts` and top-level `joins` (see Assumptions).
@@ -132,6 +141,7 @@ As in the spec: `groups/{groupId}` with `members`, `expenses` (+ `comments`), `a
 - **People view** matches people across groups by name (case-insensitive) and uses each group's settle-up payments for "who owes whom", so it matches what each group screen shows.
 - **Deleting** an expense is a soft delete (`deleted: true`) with Undo, and it can be restored from its detail page. Deleting a whole group is permanent and asks you to type DELETE; archiving is the gentle option.
 - **Inactive members** are hidden from new expenses but kept in history and balances.
+- **Google sign-in uses a pop-up window.** If an installed iPhone home-screen app has trouble with it, email sign-in always works. On iOS the installed app and Safari don't share sign-ins, so sign in inside the app itself.
 - **Lighthouse:** Lighthouse 12+ no longer has a "PWA" category. The installability requirements are met and checked: web manifest (name, `display: standalone`, `theme_color #2563EB`, 192/512/maskable icons), a service worker that controls the page and precaches the app shell, and deep links that load offline.
 - **Bundle size:** Firebase (Auth + Firestore with persistence) is most of the ~1 MB JS bundle. The service worker precaches it, so it loads instantly after the first visit.
 - **Settle-up conversion uses one rate at settle time** (today's, or the one you type). Individual expenses in other currencies still use their own rate from when they were added.

@@ -203,5 +203,64 @@ await pa.getByLabel('Search currencies').fill('EUR');
 await pa.getByRole('button', { name: /^EUR/ }).first().click();
 await pa.getByRole('button', { name: /Settle-up currency EUR/ }).waitFor();
 
+// 9. Optional accounts: link, sign in on a new device, and move a device's groups into the account
+step('create an email account from an existing anonymous device (keeps groups)');
+await pa.goto(BASE + '/settings');
+await pa.getByRole('button', { name: 'Continue with email' }).click();
+const email = `simon${Date.now()}@example.com`;
+await pa.getByRole('textbox', { name: 'Email' }).fill(email);
+await pa.locator('input[type=password]').fill('secret123');
+await pa.getByRole('dialog').getByRole('button', { name: 'Create account' }).click();
+await pa.getByText('Account created').waitFor();
+await pa.getByText(email).waitFor();
+await pa.goto(BASE + '/');
+await pa.getByText('Test trip').waitFor();
+
+step('sign in on a brand-new device from the welcome screen');
+const cctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+const pc = await cctx.newPage();
+await pc.goto(BASE + '/');
+await pc.getByRole('button', { name: 'Sign in with email' }).click();
+await pc.getByRole('textbox', { name: 'Email' }).fill(email);
+await pc.locator('input[type=password]').fill('secret123');
+await pc.getByRole('dialog').getByRole('button', { name: 'Sign in' }).click();
+await pc.getByText('Test trip').waitFor({ timeout: 20000 });
+await pc.getByText('Bangkok').waitFor();
+await pc.getByText('Test trip').click();
+await pc.getByText(/you owe|you're owed|settled up/).first().waitFor(); // same person, not "Which one are you?"
+assert.equal(await pc.getByText('Which one are you?').count(), 0);
+
+step('anonymous device with its own group signs in: group moves to the account');
+const D = await device('Simon');
+const pd = D.page;
+await pd.getByRole('button', { name: /New group/ }).first().click();
+await pd.getByLabel('Group name').fill('Phone-only group');
+await pd.getByRole('button', { name: 'Create group' }).click();
+await pd.getByText('No expenses yet').waitFor();
+await pd.goto(BASE + '/settings');
+await pd.getByRole('button', { name: 'Continue with email' }).click();
+await pd.getByRole('radio', { name: 'I have an account' }).click();
+await pd.getByRole('textbox', { name: 'Email' }).fill(email);
+await pd.locator('input[type=password]').fill('secret123');
+await pd.getByRole('dialog').getByRole('button', { name: 'Sign in' }).click();
+await pd.getByText(/Moved 1 group/).waitFor({ timeout: 20000 });
+await pd.goto(BASE + '/');
+await pd.getByText('Phone-only group').waitFor({ timeout: 20000 });
+await pd.getByText('Test trip').waitFor();
+await pc.goto(BASE + '/');
+await pc.getByText('Phone-only group').waitFor({ timeout: 20000 }); // visible on the other signed-in device too
+
+step('wrong password is refused politely');
+await pd.goto(BASE + '/settings');
+await pd.getByRole('button', { name: 'Sign out' }).click();
+await pd.getByRole('dialog').getByRole('button', { name: 'Sign out' }).click();
+await pd.getByRole('button', { name: 'Continue with email' }).waitFor({ timeout: 20000 });
+await pd.getByRole('button', { name: 'Continue with email' }).click();
+await pd.getByRole('radio', { name: 'I have an account' }).click();
+await pd.getByRole('textbox', { name: 'Email' }).fill(email);
+await pd.locator('input[type=password]').fill('wrongpass');
+await pd.getByRole('dialog').getByRole('button', { name: 'Sign in' }).click();
+await pd.getByText('Wrong email or password.').waitFor();
+
 console.log('\nALL E2E STEPS PASSED');
 await browser.close();

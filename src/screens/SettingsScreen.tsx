@@ -6,6 +6,7 @@ import { useToast } from '../components/toast';
 import { Button, Field, Header, Modal, Screen, SectionTitle, Segmented, inputCls } from '../components/ui';
 import { restoreMembership, saveMyPaymentDetails } from '../data/api';
 import { PaymentDetailsEditor } from '../components/PaymentDetailsEditor';
+import { AccountCard } from '../components/AccountCard';
 import type { PaymentDetail } from '../lib/types';
 import { myMemberId, useStore } from '../data/store';
 import { currencyName } from '../lib/currencies';
@@ -26,7 +27,7 @@ export default function SettingsScreen() {
   const [payDetails, setPayDetails] = useState<PaymentDetail[]>(() => prefs.getPaymentDetails());
   const savedDetails = JSON.stringify(prefs.getPaymentDetails());
   useEffect(() => {
-    if (location.hash === '#pay-me') document.getElementById('pay-me')?.scrollIntoView({ block: 'start' });
+    if (location.hash === '#pay-me' || location.hash === '#account') document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'start' });
   }, []);
   const myMembers = store.groups.flatMap((g) => {
     const mid = myMemberId(store.members[g.id], store.uid);
@@ -69,6 +70,10 @@ export default function SettingsScreen() {
   return (
     <Screen>
       <Header title="Settings" />
+      <SectionTitle>
+        <span id="account" className="scroll-mt-20">Account</span>
+      </SectionTitle>
+      <AccountCard />
       <SectionTitle>You</SectionTitle>
       <div className="card mx-4 space-y-4 p-4">
         <Field label="Default name" hint="Used when you join or create groups.">
@@ -144,10 +149,10 @@ export default function SettingsScreen() {
         })}
       </ul>
 
-      <SectionTitle>Back up / move to a new phone</SectionTitle>
+      <SectionTitle>Recovery code (without an account)</SectionTitle>
       <div className="card mx-4 space-y-3 p-4">
         <p className="text-[14px] text-ink2">
-          PayUp has no accounts, so your groups are linked to this device. Save your recovery code somewhere safe. Enter it on a new phone to get the same groups back as the same people.
+          Signing in (above) is the easiest way to use PayUp on several devices. If you'd rather not make an account, save this code somewhere safe and enter it on a new phone to get the same groups back as the same people.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => setShowCode(true)}>
