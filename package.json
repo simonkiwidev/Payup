@@ -12,15 +12,21 @@
     "icons": "python3 scripts/make-icons.py",
     "test:rules": "firebase emulators:exec --only auth,firestore --project demo-payup \"vitest run --config vitest.rules.config.ts\"",
     "emulators": "firebase emulators:start --only auth,firestore --project demo-payup",
-    "dev:emulator": "vite --mode emulator --host"
+    "dev:emulator": "vite --mode emulator --host",
+    "ocr": "node scripts/copy-ocr.mjs",
+    "predev": "node scripts/copy-ocr.mjs",
+    "predev:emulator": "node scripts/copy-ocr.mjs",
+    "prebuild": "node scripts/copy-ocr.mjs"
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
     "firebase": "^13.5.0",
     "lucide-react": "^1.89.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.7"
+    "react-router-dom": "^7.18.7",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

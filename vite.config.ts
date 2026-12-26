@@ -36,7 +36,15 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         // the big icons are only fetched by the OS at install time
-        globIgnores: ['**/pwa-512.png', '**/pwa-maskable-512.png'],
+        globIgnores: ['**/pwa-512.png', '**/pwa-maskable-512.png', '**/tesseract/**'],
+        // the receipt reader (~7 MB) is only downloaded the first time someone scans, then kept for offline
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/tesseract/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'receipt-reader', expiration: { maxEntries: 10 } },
+          },
+        ],
         navigateFallback: '/index.html',
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },

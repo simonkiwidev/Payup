@@ -1,0 +1,79 @@
+import { ClipboardPaste, Loader2, ScanLine } from 'lucide-react';
+import { useState } from 'react';
+import { readReceiptImage, type OcrProgress } from '../lib/ocr';
+import { parseReceipt, type ReceiptGuess } from '../lib/receiptParse';
+import { Button, Modal, inputCls } from './ui';
+
+export interface ScanResult {
+  guess: ReceiptGuess;
+  text: string;
+  file?: File;
+}
+
+/** "Scan receipt" + "Paste receipt text": reads a receipt on this device and hands back what it found. */
+export function ReceiptScanner({ currencyHints, onResult, onError }: { currencyHints: string[]; onResult: (r: ScanResult) => void; onError: (msg: string) => void }) {
+  const [progress, setProgress] = useState<OcrProgress | null>(null);
+  const [pasting, setPasting] = useState(false);
+  const [pasted, setPasted] = useState('');
+
+  const scan = async (file: File | undefined) => {
+    if (!file) return;
+    setProgress({ stage: 'loading', progress: 0 });
+    try {
+      const text = await readReceiptImage(file, setProgress);
+      onResult({ guess: parseReceipt(text, { currencyHints }), text, file });
+    } catch (e) {
+      console.error('receipt scan failed', e);
+      onError(navigator.onLine ? "Couldn't read that receipt. Try a sharper, flatter photo, or type it in." : 'The receipt reader needs internet the first time you use it.');
+    } finally {
+      setProgress(null);
+    }
+  };
+
+  const busy = progress !== null;
+  const pct = Math.round((progress?.progress ?? 0) * 100);
+
+  return (
+    <div className="rounded-2xl bg-surface2 p-3">
+      {busy ? (
+        <p role="status" className="flex min-h-11 items-center gap-3 text-[15px] font-semibold">
+          <Loader2 className="animate-spin" size={20} aria-hidden />
+          {progress.stage === 'loading' ? 'Getting the receipt reader ready…' : `Reading receipt… ${pct}%`}
+        </p>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <label className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-4 font-semibold text-white focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2">
+            <ScanLine size={18} aria-hidden /> Scan receipt
+            <input type="file" accept="image/*" className="sr-only" aria-label="Scan receipt: take or choose a photo" onChange={(e) => { void scan(e.target.files?.[0]); e.target.value = ''; }} />
+          </label>
+          <button type="button" onClick={() => setPasting(true)} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-surface px-4 font-semibold ring-1 ring-line">
+            <ClipboardPaste size={18} aria-hidden /> Paste text
+          </button>
+        </div>
+      )}
+      <p className="mt-2 text-[12px] text-ink2">Read on this device: the photo isn't sent anywhere. You can check everything before saving.</p>
+
+      <Modal
+        open={pasting}
+        onClose={() => setPasting(false)}
+        title="Paste receipt text"
+        footer={
+          <Button
+            block
+            disabled={!pasted.trim()}
+            onClick={() => {
+              onResult({ guess: parseReceipt(pasted, { currencyHints }), text: pasted });
+              setPasting(false);
+              setPasted('');
+            }}
+          >
+            Fill in the expense
+          </Button>
+        }
+      >
+        <p className="mb-2 text-[14px] text-ink2">On iPhone or iPad, press and hold the text in a receipt photo, tap Select All, then Copy, and paste it here.</p>
+        <textarea className={inputCls} rows={8} aria-label="Receipt text" value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder={'TOTAL  ฿1,840.00\n25/12/2026'} />
+      </Modal>
+    </div>
+  );
+}

@@ -213,6 +213,32 @@ await pa.getByText(/Recorded:/).waitFor();
 await pa.getByText('S$37.88').first().waitFor();
 await pa.getByRole('link', { name: 'Settle up' }).click();
 await pa.getByText('All settled up 🎉').waitFor(); // exact clear despite rounding
+
+step('scan a receipt photo on the device and fill in the expense');
+const settleUrl = pa.url();
+await pa.goto(settleUrl.replace(/\/settle.*$/, ''));
+await pa.getByRole('link', { name: 'Add expense' }).click();
+await pa.getByLabel('Scan receipt: take or choose a photo').setInputFiles(new URL('./fixtures/receipt-photo.jpg', import.meta.url).pathname);
+await pa.getByText(/Filled in from the receipt/).waitFor({ timeout: 90000 });
+assert.equal(await pa.getByLabel('Amount').inputValue(), '1318.24');
+assert.equal(await pa.getByLabel('Description').inputValue(), 'Bangkok Noodle House');
+assert.equal(await pa.locator('input[type=date]').inputValue(), '2026-12-24');
+await pa.getByRole('button', { name: /^Currency THB/ }).waitFor();
+await pa.getByRole('img', { name: 'Receipt' }).waitFor();
+await shot(pa, '07-receipt-scanned');
+await pa.getByRole('button', { name: 'Save' }).first().click();
+await pa.getByText('Bangkok Noodle House').waitFor();
+
+step('paste receipt text (Live Text) in another currency');
+await pa.getByRole('link', { name: 'Add expense' }).click();
+await pa.getByRole('button', { name: 'Paste text' }).click();
+await pa.getByRole('textbox', { name: 'Receipt text' }).fill('KOPITIAM\n20 Dec 2026\nKopi O 1.80\nTOTAL S$12.40');
+await pa.getByRole('button', { name: 'Fill in the expense' }).click();
+await pa.getByText(/Filled in from the receipt/).waitFor();
+assert.equal(await pa.getByLabel('Amount').inputValue(), '12.40');
+await pa.getByRole('button', { name: /^Currency SGD/ }).waitFor();
+assert.equal(await pa.locator('input[type=date]').inputValue(), '2026-12-20');
+await pa.goto(settleUrl);
 step('switch settle currency to EUR at the end');
 await pa.getByRole('button', { name: /Settle-up currency SGD/ }).click();
 await pa.getByLabel('Search currencies').fill('EUR');

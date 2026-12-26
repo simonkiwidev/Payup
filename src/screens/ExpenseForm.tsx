@@ -3,11 +3,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { CategoryPicker, CurrencyPicker } from '../components/pickers';
 import { useToast } from '../components/toast';
+import { ReceiptScanner, type ScanResult } from '../components/ReceiptScanner';
 import { Avatar, Button, CategoryIcon, Header, Modal, Screen, SkeletonList, cx, inputCls } from '../components/ui';
 import { loadReceipt, newExpenseId, saveExpense, setExpenseDeleted } from '../data/api';
 import { useGroupData } from '../data/store';
 import { getCategory, suggestCategory } from '../lib/categories';
-import { advanceDate, FREQ_LABEL, todayISO } from '../lib/dates';
+import { advanceDate, formatLongDate, FREQ_LABEL, todayISO } from '../lib/dates';
+import { allCurrencies } from '../lib/currencies';
 import { getRate } from '../lib/fx';
 import { convertMinor, currencySymbol, formatMoney, formatRate, parseMoney, toDecimalString } from '../lib/money';
 import { prefs } from '../lib/prefs';
@@ -218,6 +220,41 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
 
   const shownReceipt = receipt === undefined ? existingReceipt : receipt;
 
+  // receipt scanning: fill in what we could read, then let the person check it
+  const [scanned, setScanned] = useState<{ found: string[]; totalMissing: boolean; text: string } | null>(null);
+  const onScan = async ({ guess, text, file }: ScanResult) => {
+    const found: string[] = [];
+    const cur = guess.currency && allCurrencies().includes(guess.currency) ? guess.currency : currency;
+    if (cur !== currency) {
+      setCurrency(cur);
+      found.push(cur);
+    }
+    const minor = guess.total ? parseMoney(guess.total, cur) : null;
+    if (minor) {
+      setAmountStr(toDecimalString(minor, cur));
+      found.push(`total ${formatMoney(minor, cur)}${guess.totalFrom === 'largest' ? ' (best guess)' : ''}`);
+    }
+    if (guess.date) {
+      setDate(guess.date);
+      found.push(formatLongDate(guess.date));
+    }
+    if (guess.merchant && !description.trim()) {
+      setDescription(guess.merchant);
+      if (!categoryTouched) setCategory(suggestCategory(guess.merchant) ?? 'general');
+      found.push(`“${guess.merchant}”`);
+    }
+    setScanned({ found, totalMissing: !minor, text });
+    if (file) {
+      try {
+        setReceipt(await compressImage(file));
+        setShowMore(true);
+      } catch {
+        /* keep going without the attachment */
+      }
+    }
+  };
+  const currencyHints = [...new Set([currency, g.currency, g.settleCurrency ?? '', prefs.getLastCurrency(g.id) ?? ''].filter(Boolean))];
+
   return (
     <Screen className="anim-sheet">
       <Header
@@ -254,6 +291,25 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
         </div>
 
         <div className="card space-y-4 p-4">
+          {!existing && <ReceiptScanner currencyHints={currencyHints} onResult={(r) => void onScan(r)} onError={(m) => toast(m, undefined, 'error')} />}
+          {scanned && (
+            <div role="status" className="rounded-2xl border border-line p-3 text-[14px]">
+              {scanned.found.length > 0 ? (
+                <p>
+                  <b>Filled in from the receipt:</b> {scanned.found.join(' · ')}. Please check before saving.
+                </p>
+              ) : (
+                <p>
+                  <b>Couldn't pick out the details.</b> Type them in below.
+                </p>
+              )}
+              {scanned.found.length > 0 && scanned.totalMissing && <p className="mt-1 font-semibold">Couldn't find the total: type it in.</p>}
+              <details className="mt-2">
+                <summary className="cursor-pointer font-semibold text-primary-text">Show the text it read</summary>
+                <pre className="mt-2 max-h-48 overflow-auto rounded-xl bg-surface2 p-2 text-[12px] whitespace-pre-wrap">{scanned.text.trim() || '(no text found)'}</pre>
+              </details>
+            </div>
+          )}
           <div className="flex items-center gap-3">
             <button type="button" onClick={() => setShowCat(true)} aria-label={`Category: ${getCategory(category).label}. Change`} className="rounded-[14px] ring-2 ring-transparent hover:ring-line">
               <CategoryIcon category={category} size={52} />
