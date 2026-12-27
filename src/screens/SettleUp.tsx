@@ -1,5 +1,5 @@
-import { ArrowRight, Bell, ChevronDown, Copy, HandCoins, Link2, Loader2, Star, Unlink, Wallet } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { ArrowRight, Bell, ChevronDown, Copy, HandCoins, Link2, Loader2, Star, Wallet } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { CurrencyPicker } from '../components/pickers';
 import { useToast } from '../components/toast';
@@ -9,7 +9,7 @@ import { useSummary } from '../data/derive';
 import { useGroupData } from '../data/store';
 import { cleanCombined, combinedSettle, households, primaryOf, type Combined } from '../lib/combine';
 import { formatMoney } from '../lib/money';
-import type { Member } from '../lib/types';
+import type { Member, Transfer } from '../lib/types';
 import { detailsFor, reminderText, toSettle } from '../lib/settle';
 import { shareText } from '../lib/share';
 import { useRate } from '../lib/useRate';
@@ -59,7 +59,7 @@ function SettleUpInner({ groupId }: { groupId: string }) {
   const shownCur = converting && fx.rateOk ? settleCur : cur;
 
   const remind = async (from: string, to: string, amount: number) => {
-    const msg = reminderText({ debtor: accountName(from, false), creditor: accountName(to, false), creditorIsMe: to === myAccount, amount: inSettle(amount), currency: shownCur, groupName: group.name, details: m(to)?.paymentDetails ?? [] });
+    const msg = reminderText({ debtor: nm(from), creditor: nm(to), creditorIsMe: to === myAccount, amount: inSettle(amount), currency: shownCur, groupName: group.name, details: m(to)?.paymentDetails ?? [] });
     const r = await shareText(msg, 'PayUp reminder');
     if (r === 'copied') toast('Reminder copied – paste it in WhatsApp or any chat');
     else if (r === 'failed') toast("Couldn't share the reminder", undefined, 'error');
@@ -117,17 +117,6 @@ function SettleUpInner({ groupId }: { groupId: string }) {
           description={group.simplifyDebts ? 'Showing the fewest payments to settle everyone.' : 'Showing who owes whom from each expense.'}
         />
       </div>
-      <CombinedCard
-        homes={homes}
-        name={(id) => accountName(id)}
-        primaryName={who}
-        onAdd={() => setCombining(true)}
-        onSeparate={(primary) => {
-          const next: Combined = { ...combined };
-          for (const [id, p] of Object.entries(next)) if (p === primary) delete next[id];
-          updateGroup(group.id, { combined: next }, me, `${me ? nm(me) : 'Someone'} separated ${accountName(primary, false)} for settling up`);
-        }}
-      />
       {me && !(m(me)?.paymentDetails?.length) && sorted.some((t) => t.to === me) && (
         <Link to="/settings#pay-me" className="mx-4 mb-3 flex min-h-12 items-center gap-3 rounded-2xl bg-sel px-4 py-3 font-semibold text-ink">
           <Wallet size={20} aria-hidden /> Add how people can pay you (PayNow, bank…)
@@ -148,7 +137,7 @@ function SettleUpInner({ groupId }: { groupId: string }) {
                 <div className="flex items-center gap-2">
                   <span className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
                     <Avatar member={m(t.from)} size={44} />
-                    <span className="w-full font-semibold break-words">{accountName(t.from)}</span>
+                    <span className="w-full truncate font-semibold">{who(t.from)}</span>
                   </span>
                   <span className="flex flex-col items-center">
                     <span className="money text-[24px] font-bold">{formatMoney(inSettle(t.amount), shownCur)}</span>
@@ -158,11 +147,11 @@ function SettleUpInner({ groupId }: { groupId: string }) {
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
                     <Avatar member={m(t.to)} size={44} />
-                    <span className="w-full font-semibold break-words">{accountName(t.to)}</span>
+                    <span className="w-full truncate font-semibold">{who(t.to)}</span>
                   </span>
                 </div>
                 <p className="sr-only">
-                  {accountName(t.from, false)} pays {accountName(t.to, false)} {formatMoney(inSettle(t.amount), shownCur)}
+                  {nm(t.from)} pays {nm(t.to)} {formatMoney(inSettle(t.amount), shownCur)}
                 </p>
                 {details.length > 0 && (
                   <div className="mt-3 rounded-2xl bg-surface2 p-3">
@@ -207,31 +196,30 @@ function SettleUpInner({ groupId }: { groupId: string }) {
           })}
         </ul>
       )}
-      {loaded && settle.inside.length > 0 && (
-        <section className="px-4 pt-6" aria-labelledby="inside-h">
-          <h2 id="inside-h" className="text-[17px] font-bold">Inside combined accounts</h2>
-          <p className="mb-3 text-[13px] text-ink2">Once everyone else is paid, this is what's left between the people sharing an account. Sort it out between yourselves, or record it here.</p>
-          <ul className="space-y-2">
-            {settle.inside.map((t) => (
-              <li key={'in' + t.from + t.to} className="card flex items-center gap-3 p-3">
-                <Avatar member={m(t.from)} size={36} />
-                <span className="min-w-0 flex-1 text-[15px]">
-                  <b>{who(t.from)}</b> {t.from === me ? 'pay' : 'pays'} <b>{who(t.to) === 'You' ? 'you' : who(t.to)}</b>{' '}
-                  <span className="tabular font-bold">{formatMoney(inSettle(t.amount), shownCur)}</span>
-                </span>
-                <Link to={payLink(t.from, t.to, t.amount)} aria-label={`Record payment: ${nm(t.from)} pays ${nm(t.to)}`} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-surface2 px-3 text-[14px] font-semibold">
-                  <HandCoins size={16} aria-hidden /> Record
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
       <div className="px-4 pt-6 text-center">
         <Link to={`/g/${group.id}/pay` + (converting && fx.rateOk ? `?cur=${settleCur}&rate=${fx.rate}` : '')} className="font-semibold text-primary-text underline">
           Record a different payment
         </Link>
       </div>
+      <CombinedCard
+        inside={loaded ? settle.inside : []}
+        insideLine={(t) => (
+          <>
+            <b>{who(t.from)}</b> {t.from === me ? 'pay' : 'pays'} <b>{t.to === me ? 'you' : nm(t.to)}</b> <span className="tabular">{formatMoney(inSettle(t.amount), shownCur)}</span>
+          </>
+        )}
+        recordLink={(t) => payLink(t.from, t.to, t.amount)}
+        homes={homes}
+        name={(id) => accountName(id)}
+        primaryName={who}
+        onAdd={() => setCombining(true)}
+        onSeparate={(primary) => {
+          const next: Combined = { ...combined };
+          for (const [id, p] of Object.entries(next)) if (p === primary) delete next[id];
+          updateGroup(group.id, { combined: next }, me, `${me ? nm(me) : 'Someone'} separated ${accountName(primary, false)} for settling up`);
+        }}
+      />
+
       <CombineSheet
         open={combining}
         onClose={() => setCombining(false)}
@@ -257,33 +245,39 @@ function SettleUpInner({ groupId }: { groupId: string }) {
   );
 }
 
-function CombinedCard({ homes, name, primaryName, onAdd, onSeparate }: { homes: Map<string, string[]>; name: (id: string) => string; primaryName: (id: string) => string; onAdd: () => void; onSeparate: (primary: string) => void }) {
+function CombinedCard({ homes, name, primaryName, onAdd, onSeparate, inside, insideLine, recordLink }: { homes: Map<string, string[]>; name: (id: string) => string; primaryName: (id: string) => string; onAdd: () => void; onSeparate: (primary: string) => void; inside: Transfer[]; insideLine: (t: Transfer) => React.ReactNode; recordLink: (t: Transfer) => string }) {
+  useEffect(() => {
+    if (location.hash === '#combine') document.getElementById('combine')?.scrollIntoView({ block: 'center' });
+  }, []);
   return (
-    <div className="card mx-4 mb-3 p-4">
-      <div className="flex items-center gap-3">
-        <span className="flex-1">
-          <span className="block font-semibold">Combined accounts</span>
-          <span className="block text-[13px] text-ink2">For couples or families who pay as one. Their amounts are added together and one person pays or gets paid.</span>
-        </span>
-        <button type="button" onClick={onAdd} className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full bg-surface2 px-4 font-semibold">
-          <Link2 size={18} aria-hidden /> Combine
-        </button>
-      </div>
+    <div id="combine" className="mx-4 mt-6 border-t border-line pt-4 text-[14px] text-ink2">
       {homes.size > 0 && (
-        <ul className="mt-3 space-y-2">
+        <ul className="mb-2 space-y-1">
           {[...homes.keys()].map((primary) => (
-            <li key={primary} className="flex items-center gap-2 rounded-2xl bg-sel p-3">
-              <span className="min-w-0 flex-1">
-                <span className="block font-semibold">{name(primary)}</span>
-                <span className="block text-[13px] text-ink2">Settles through {primaryName(primary) === 'You' ? 'you' : primaryName(primary)}</span>
+            <li key={primary} className="flex flex-wrap items-center gap-x-1">
+              <Link2 size={14} aria-hidden />
+              <span>
+                <span className="font-semibold text-ink">{name(primary)}</span> pay as {primaryName(primary) === 'You' ? 'you' : primaryName(primary)}
               </span>
-              <button type="button" onClick={() => onSeparate(primary)} className="inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-[14px] font-semibold text-primary-text" aria-label={`Separate ${name(primary)}`}>
-                <Unlink size={16} aria-hidden /> Separate
+              <button type="button" onClick={() => onSeparate(primary)} className="inline-flex min-h-9 items-center px-1 font-semibold text-primary-text underline" aria-label={`Separate ${name(primary)}`}>
+                Separate
               </button>
+            </li>
+          ))}
+          {inside.map((t) => (
+            <li key={'in' + t.from + t.to} className="flex flex-wrap items-center gap-x-1 pl-5">
+              <span>Between yourselves: {insideLine(t)}</span>
+              <Link to={recordLink(t)} className="inline-flex min-h-9 items-center px-1 font-semibold text-primary-text underline">
+                Record
+              </Link>
             </li>
           ))}
         </ul>
       )}
+      <button type="button" onClick={onAdd} className="inline-flex min-h-9 items-center gap-1 font-semibold text-primary-text underline">
+        Combine accounts
+      </button>
+      <span> for couples or families who pay as one.</span>
     </div>
   );
 }

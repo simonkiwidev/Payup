@@ -167,6 +167,7 @@ export default function SettingsScreen() {
       <SectionTitle>About PayUp</SectionTitle>
       <div className="card mx-4 p-4 text-[14px] text-ink2">
         <p className="text-[17px] font-bold text-ink">PayUp v{__APP_VERSION__}</p>
+        <p className="text-[13px]">Updated {new Date(__BUILD_TIME__).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</p>
         <p className="mt-1">Split group expenses. No ads, no paywalls, no limits, no sign-up. Every feature is free.</p>
         <p className="mt-2">Exchange rates from frankfurter.app (European Central Bank) with open.er-api.com as a fallback.</p>
         <p className="mt-2">Designed to be colour-blind friendly: meaning is always shown with signs, words and arrows as well as colour.</p>

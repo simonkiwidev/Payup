@@ -1,7 +1,7 @@
-import { Archive, ArchiveRestore, Copy, Link2, Pencil, Plus, QrCode, Share2, Trash2, UserCheck, UserMinus, UserPlus } from 'lucide-react';
+import { Archive, ArchiveRestore, ChevronRight, Copy, Link2, Pencil, Plus, QrCode, Share2, Trash2, UserCheck, UserMinus, UserPlus } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useOnline } from '../components/OfflineBanner';
 import { ColorPicker, CurrencyPicker, EmojiPicker } from '../components/pickers';
 import { useToast } from '../components/toast';
@@ -116,6 +116,13 @@ export default function GroupSettings() {
           </button>
         </Field>
         <Toggle checked={group.simplifyDebts} onChange={(v) => updateGroup(group.id, { simplifyDebts: v }, me, `${myName} turned simplify debts ${v ? 'on' : 'off'}`)} label="Simplify debts" description="Combine debts so the group settles with the fewest payments." />
+        <Link to={`/g/${group.id}/settle#combine`} className="flex min-h-14 items-center gap-3 rounded-2xl bg-surface2 px-4 py-3">
+          <span className="flex-1">
+            <span className="block font-semibold">Combined accounts</span>
+            <span className="block text-[13px] text-ink2">For couples or families who pay as one, Set it up on Settle up.</span>
+          </span>
+          <ChevronRight size={20} aria-hidden />
+        </Link>
       </div>
 
       <SectionTitle>

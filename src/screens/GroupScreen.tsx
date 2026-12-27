@@ -204,7 +204,7 @@ function GroupPage() {
                         toast('Deleted', { label: 'Undo', run: () => setExpenseDeleted(group, members, e, false, me) });
                       }}
                     >
-                      <ExpenseRow e={e} group={group} members={members} me={me} />
+                      <ExpenseRow e={e} group={group} members={members} me={me} showTotal={meFilter === 'all'} />
                     </SwipeRow>
                   </li>
                 ))}

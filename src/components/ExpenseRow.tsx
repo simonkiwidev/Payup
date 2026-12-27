@@ -17,7 +17,8 @@ export function payerText(e: Expense, members: Member[], me: string | null, curr
   return `${payers.length} people paid ${formatMoney(e.groupAmount, currency)}`;
 }
 
-export function ExpenseRow({ e, group, members, me }: { e: Expense; group: Group; members: Member[]; me: string | null }) {
+/** `showTotal` (the All view): the right-hand side shows the whole expense, with my part underneath. */
+export function ExpenseRow({ e, group, members, me, showTotal = false }: { e: Expense; group: Group; members: Member[]; me: string | null; showTotal?: boolean }) {
   const { day, month } = formatDayMonth(e.date);
   const cur = group.currency;
   const inv = involvement(e, me);
@@ -65,7 +66,7 @@ export function ExpenseRow({ e, group, members, me }: { e: Expense; group: Group
           {e.recurring && <Repeat size={14} className="shrink-0 text-ink2" aria-label="repeats" />}
           {e.hasReceipt && <Paperclip size={14} className="shrink-0 text-ink2" aria-label="has receipt" />}
         </span>
-        <span className="block truncate text-[13px] text-ink2">{payerText(e, members, me, cur)}</span>
+        <span className="block truncate text-[13px] text-ink2">{showTotal ? payerText(e, members, me, cur).replace(/ paid .*$/, ' paid') : payerText(e, members, me, cur)}</span>
         {foreign && (
           <span className="block truncate text-[12px] text-ink2">
             {formatMoney(e.amount, e.currency)} · rate {formatRate(e.fxRate)}
@@ -73,6 +74,15 @@ export function ExpenseRow({ e, group, members, me }: { e: Expense; group: Group
           </span>
         )}
       </span>
+      {showTotal ? (
+        <span className="shrink-0 text-right">
+          <span className="block text-[12px] font-semibold text-ink2">total</span>
+          <span className="tabular block font-bold">{formatMoney(e.groupAmount, cur)}</span>
+          <span className={cx('block text-[12px] font-semibold', !inv.involved || inv.net === 0 ? 'text-muted' : inv.net > 0 ? 'text-owed' : 'text-owe')}>
+            {!inv.involved ? 'not involved' : inv.net === 0 ? 'no balance' : `${inv.net > 0 ? 'you lent' : 'you borrowed'} ${formatMoney(Math.abs(inv.net), cur)}`}
+          </span>
+        </span>
+      ) : (
       <span className="shrink-0 text-right">
         {!inv.involved ? (
           <span className="block text-[12px] font-semibold text-muted">not involved</span>
@@ -85,6 +95,7 @@ export function ExpenseRow({ e, group, members, me }: { e: Expense; group: Group
           </span>
         )}
       </span>
+      )}
     </Link>
   );
 }

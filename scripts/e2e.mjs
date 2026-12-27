@@ -130,7 +130,7 @@ assert.equal(await pa.getByRole('link', { name: 'Record payment', exact: true })
 await pa.getByText('Alex pays you S$88.17').waitFor();
 await shot(pa, '13-combined');
 await pa.getByRole('button', { name: 'Separate You & Alex' }).click();
-await pa.getByText('Inside combined accounts').waitFor({ state: 'detached' });
+await pa.getByText(/Between yourselves/).waitFor({ state: 'detached' });
 const cards = pa.getByRole('link', { name: 'Record payment' });
 await cards.first().waitFor();
 assert.equal(await cards.count(), 2);
