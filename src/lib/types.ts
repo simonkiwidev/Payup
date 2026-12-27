@@ -12,6 +12,8 @@ export interface Group {
   simplifyDebts: boolean;
   /** currency to settle up in (defaults to `currency`), e.g. spend in THB, settle in SGD */
   settleCurrency?: string;
+  /** combined accounts for settling up: member id → the primary member whose account they share */
+  combined?: Record<string, string>;
   createdAt: number;
   createdBy: string;
   archived: boolean;

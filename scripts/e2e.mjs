@@ -117,6 +117,20 @@ await pa.getByRole('radio', { name: 'All' }).click();
 // 5. Settle up
 step('settle up shows fewest payments; record one');
 await pa.getByRole('link', { name: 'Settle up' }).click();
+// combined account: Alex shares Simon's account, so one payment of S$200 goes to Sam
+await pa.getByRole('button', { name: 'Combine' }).click();
+const sheet = pa.getByRole('dialog', { name: 'Combine accounts' });
+await sheet.getByRole('button', { name: 'Simon (you)' }).click();
+await sheet.getByRole('button', { name: 'Alex' }).click();
+await sheet.getByRole('radio', { name: 'Simon (you)' }).check();
+await sheet.getByRole('button', { name: 'Combine 2 people' }).click();
+await pa.getByText('S$200.00').first().waitFor().catch(async (e) => { await shot(pa, 'fail-combine'); throw e; });
+assert.equal(await pa.getByText('You & Alex', { exact: true }).count() >= 1, true);
+assert.equal(await pa.getByRole('link', { name: 'Record payment', exact: true }).count(), 1);
+await pa.getByText('Alex pays you S$88.17').waitFor();
+await shot(pa, '13-combined');
+await pa.getByRole('button', { name: 'Separate You & Alex' }).click();
+await pa.getByText('Inside combined accounts').waitFor({ state: 'detached' });
 const cards = pa.getByRole('link', { name: 'Record payment' });
 await cards.first().waitFor();
 assert.equal(await cards.count(), 2);
