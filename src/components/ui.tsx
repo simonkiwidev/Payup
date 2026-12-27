@@ -10,7 +10,7 @@ export function cx(...c: (string | false | null | undefined)[]) {
 }
 
 /* ---------- Avatars ---------- */
-const AVATAR_BG = ['#3F6B4A', '#2563EB', '#A4492A', '#0F766E', '#6D4C9F', '#8A6100', '#9D3D63', '#4B5563'];
+const AVATAR_BG = ['#3F6B4A', '#3B5B8C', '#A4492A', '#0F766E', '#6D4C9F', '#8A6100', '#9D3D63', '#4B5563'];
 
 export function initials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -72,10 +72,10 @@ export function Screen({ children, className }: { children: ReactNode; className
   return <div className={cx('mx-auto min-h-full w-full max-w-xl pb-32', className)}>{children}</div>;
 }
 
-export function Header({ title, back, actions, subtitle, onBack }: { title?: ReactNode; back?: string | true; actions?: ReactNode; subtitle?: ReactNode; onBack?: () => void }) {
+export function Header({ title, back, actions, subtitle, onBack, tint }: { title?: ReactNode; back?: string | true; actions?: ReactNode; subtitle?: ReactNode; onBack?: () => void; tint?: boolean }) {
   const nav = useNavigate();
   return (
-    <header className="pt-safe sticky top-0 z-20 bg-bg/90 backdrop-blur-md">
+    <header className={cx('pt-safe sticky top-0 z-20 backdrop-blur-md', tint ? 'bg-sage/90' : 'bg-bg/90')}>
       <div className="flex min-h-14 items-center gap-1 px-2">
         {back && (
           <IconButton
@@ -91,7 +91,7 @@ export function Header({ title, back, actions, subtitle, onBack }: { title?: Rea
           </IconButton>
         )}
         <div className={cx('min-w-0 flex-1', !back && 'pl-3')}>
-          {title && <h1 className="truncate text-[20px] font-bold">{title}</h1>}
+          {title && <h1 className="truncate text-[22px] font-bold">{title}</h1>}
           {subtitle && <p className="truncate text-[13px] text-ink2">{subtitle}</p>}
         </div>
         {actions && <div className="flex items-center gap-1 pr-1">{actions}</div>}
@@ -127,9 +127,9 @@ export function Button({ variant = 'primary', className, children, block, ...res
   );
 }
 
-export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; label: string }) {
+export function Segmented<T extends string>({ value, options, onChange, label, full }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; label: string; full?: boolean }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-full bg-surface2 p-1">
+    <div role="radiogroup" aria-label={label} className={cx('rounded-full bg-surface2 p-1', full ? 'flex flex-1' : 'inline-flex')}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -139,6 +139,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
           onClick={() => onChange(o.value)}
           className={cx(
             'min-h-9 rounded-full px-4 text-[14px] font-semibold transition',
+            full && 'flex-1',
             value === o.value ? 'bg-surface text-ink shadow-sm ring-1 ring-line' : 'text-ink2',
           )}
         >
@@ -212,12 +213,15 @@ export function Confirm({ open, title, body, confirmLabel, onConfirm, onClose, d
 }
 
 /* ---------- Bits ---------- */
+/** icon tiles alternate warm mustard and sage, like the app icon */
+const WARM = new Set(['food', 'drinks', 'groceries', 'accommodation', 'rent', 'shopping', 'clothing', 'gift', 'fuel', 'utilities', 'household', 'baby', 'pets']);
+
 export function CategoryIcon({ category, size = 44, payment }: { category: string; size?: number; payment?: boolean }) {
   const c = getCategory(payment ? 'payment' : category);
   const Icon = c.icon;
   return (
     <span
-      className={cx('inline-flex shrink-0 items-center justify-center rounded-[14px]', payment ? 'bg-sel text-primary-text' : 'bg-surface2 text-ink2')}
+      className={cx('inline-flex shrink-0 items-center justify-center rounded-[16px] text-ink', payment ? 'bg-sel text-primary-text' : WARM.has(c.id) ? 'bg-mustard-soft' : 'bg-sage')}
       style={{ width: size, height: size }}
       aria-hidden
     >
@@ -259,7 +263,7 @@ export function SkeletonList({ rows = 4 }: { rows?: number }) {
 export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex items-center justify-between px-5 pb-2 pt-5">
-      <h2 className="text-[13px] font-bold tracking-wide text-ink2 uppercase">{children}</h2>
+      <h2 className="font-sans text-[13px] font-bold tracking-wider text-ink2 uppercase">{children}</h2>
       {action}
     </div>
   );

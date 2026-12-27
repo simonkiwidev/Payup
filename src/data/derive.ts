@@ -10,11 +10,11 @@ export interface GroupSummary {
   myLines: { memberId: string; amount: number }[];
 }
 
-export function summarize(group: Group | null, members: Member[], expenses: Expense[], me: string | null): GroupSummary {
+export function summarize(_group: Group | null, members: Member[], expenses: Expense[], me: string | null): GroupSummary {
   const ids = members.map((m) => m.id);
   const live = expenses.filter((e) => !e.deleted);
   const balances = computeBalances(live, ids);
-  const transfers = settleUpTransfers(live, group?.simplifyDebts ?? true, ids);
+  const transfers = settleUpTransfers(live, true, ids) // always the fewest payments;
   const myBalance = me ? (balances.get(me) ?? 0) : 0;
   const lines = new Map<string, number>();
   if (me) {

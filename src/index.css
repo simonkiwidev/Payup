@@ -15,6 +15,7 @@
   --c-primary-text: #2f5236;
   --c-sel: #dce6d2;
   --c-sage: #e1e8d8;
+  --c-mustard-soft: #f6e6b4;
   --c-accent: #e9b949;
   --c-accent-ink: #2b2100;
   --c-owed: #1d4ed8;
@@ -37,6 +38,7 @@
   --c-primary-text: #a9cfa8;
   --c-sel: #2e3d30;
   --c-sage: #1f2a21;
+  --c-mustard-soft: #3b3322;
   --c-accent: #e9b949;
   --c-accent-ink: #2b2100;
   --c-owed: #93c5fd;
@@ -53,6 +55,7 @@
   --font-display: "Fraunces Variable", ui-serif, Georgia, "Times New Roman", serif;
   --color-sel: var(--c-sel);
   --color-sage: var(--c-sage);
+  --color-mustard-soft: var(--c-mustard-soft);
   --color-accent: var(--c-accent);
   --color-accent-ink: var(--c-accent-ink);
   --color-bg: var(--c-bg);

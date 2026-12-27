@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useOnline } from '../components/OfflineBanner';
 import { ColorPicker, CurrencyPicker, EmojiPicker } from '../components/pickers';
 import { useToast } from '../components/toast';
-import { Avatar, Button, Confirm, Field, Header, IconButton, Modal, Screen, SectionTitle, SkeletonList, Toggle, inputCls } from '../components/ui';
+import { Avatar, Button, Confirm, Field, Header, IconButton, Modal, Screen, SectionTitle, SkeletonList, inputCls } from '../components/ui';
 import { addMember, claimMember, deleteGroup, relabelGroupCurrency, updateGroup, updateMember } from '../data/api';
 import { useGroupData } from '../data/store';
 import { currencyName } from '../lib/currencies';
@@ -124,7 +124,6 @@ export default function GroupSettings() {
             <span className="font-semibold text-primary-text">Change</span>
           </button>
         </Field>
-        <Toggle checked={group.simplifyDebts} onChange={(v) => updateGroup(group.id, { simplifyDebts: v }, me, `${myName} turned simplify debts ${v ? 'on' : 'off'}`)} label="Simplify debts" description="Combine debts so the group settles with the fewest payments." />
         <Link to={`/g/${group.id}/settle#combine`} className="flex min-h-14 items-center gap-3 rounded-2xl bg-surface2 px-4 py-3">
           <span className="flex-1">
             <span className="block font-semibold">Combined accounts</span>

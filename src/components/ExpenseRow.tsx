@@ -77,7 +77,7 @@ export function ExpenseRow({ e, group, members, me, showTotal = false }: { e: Ex
       {showTotal ? (
         <span className="shrink-0 text-right">
           <span className="block text-[12px] font-semibold text-ink2">total</span>
-          <span className="tabular block font-bold">{formatMoney(e.groupAmount, cur)}</span>
+          <span className="money block text-[18px] font-bold">{formatMoney(e.groupAmount, cur)}</span>
           <span className={cx('block text-[12px] font-semibold', !inv.involved || inv.net === 0 ? 'text-muted' : inv.net > 0 ? 'text-owed' : 'text-owe')}>
             {!inv.involved ? 'not involved' : inv.net === 0 ? 'no balance' : `${inv.net > 0 ? 'you lent' : 'you borrowed'} ${formatMoney(Math.abs(inv.net), cur)}`}
           </span>
@@ -91,7 +91,7 @@ export function ExpenseRow({ e, group, members, me, showTotal = false }: { e: Ex
         ) : (
           <span className={inv.net > 0 ? 'text-owed' : 'text-owe'}>
             <span className="block text-[12px] font-semibold">{inv.net > 0 ? 'you lent' : 'you borrowed'}</span>
-            <span className="tabular block font-bold">{formatMoney(Math.abs(inv.net), cur)}</span>
+            <span className="money block text-[18px] font-bold">{formatMoney(Math.abs(inv.net), cur)}</span>
           </span>
         )}
       </span>
@@ -104,7 +104,7 @@ function DateCol({ day, month }: { day: string; month: string }) {
   return (
     <span className="flex w-9 shrink-0 flex-col items-center text-ink2">
       <span className="text-[11px] font-semibold uppercase">{month}</span>
-      <span className="text-[20px] leading-none font-bold">{day}</span>
+      <span className="money text-[20px] leading-none font-bold text-ink">{day}</span>
     </span>
   );
 }

@@ -71,6 +71,7 @@ export default function GroupsHome() {
   return (
     <Screen>
       <Header
+        tint
         title="PayUp"
         actions={
           <>
@@ -96,11 +97,14 @@ export default function GroupsHome() {
         )}
         {loading ? (
           <div className="px-4">
-            <div className="skeleton mb-4 h-28" />
+            <div className="-mx-4 mb-4 rounded-b-[32px] bg-sage px-4 pt-1 pb-4">
+              <div className="skeleton h-28" />
+            </div>
             <SkeletonList rows={3} />
           </div>
         ) : groupRows.length === 0 && bills.length === 0 ? (
           <>
+            <div className="mb-3 h-6 rounded-b-[32px] bg-sage" aria-hidden />
             <SplitBillCard />
             <EmptyState
               emoji="👋"
@@ -115,9 +119,11 @@ export default function GroupsHome() {
           </>
         ) : (
           <>
+            <div className="mb-3 rounded-b-[32px] bg-sage pt-1 pb-4">
+              <OverallCard totals={totals} />
+            </div>
             <SignInNudge />
             <SplitBillCard />
-            <OverallCard totals={totals} />
             <div className="flex justify-center px-4 pt-4">
               <Segmented
                 label="View"
@@ -263,7 +269,7 @@ function GroupCard({ row }: { row: Row }) {
             <span className={cx('block text-[13px] font-semibold', balanceTone(myBalance))}>
               {myBalance > 0 ? "you're owed" : myBalance < 0 ? 'you owe' : 'settled up'}
             </span>
-            {myBalance !== 0 && <span className={cx('tabular block text-[24px] leading-tight font-extrabold', balanceTone(myBalance))}>{formatMoney(myBalance, g.currency, { sign: true })}</span>}
+            {myBalance !== 0 && <span className={cx('money block text-[26px] leading-tight font-bold', balanceTone(myBalance))}>{formatMoney(myBalance, g.currency, { sign: true })}</span>}
             {lines.slice(0, 2).map((l) => (
               <span key={l.memberId} className="block truncate text-[13px] text-ink2">
                 {l.amount > 0 ? `${l.name} owes you ${formatMoney(l.amount, g.currency)}` : `you owe ${l.name} ${formatMoney(-l.amount, g.currency)}`}

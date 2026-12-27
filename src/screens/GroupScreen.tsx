@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams, Navigate } from 'react-r
 import { ExpenseRow } from '../components/ExpenseRow';
 import { PullToRefresh, SwipeRow } from '../components/gestures';
 import { useToast } from '../components/toast';
-import { BalanceWords, EmptyState, Header, IconButton, Screen, Segmented, SkeletonList, balanceTone, cx, inputCls } from '../components/ui';
+import { BalanceWords, EmptyState, Header, IconButton, Screen, Segmented, SkeletonList, cx, inputCls } from '../components/ui';
 import { processRecurring, setExpenseDeleted } from '../data/api';
 import { useSummary } from '../data/derive';
 import { useGroupData } from '../data/store';
@@ -90,6 +90,7 @@ function GroupPage() {
   return (
     <Screen>
       <Header
+        tint
         back="/"
         title={
           <span className="flex items-center gap-2">
@@ -104,45 +105,51 @@ function GroupPage() {
         }
       />
       <PullToRefresh onRefresh={() => processRecurring(group, expenses, members, me)}>
-        <div className="h-1.5" style={{ background: group.coverColor }} aria-hidden />
-        <section className="px-5 pt-4 pb-2" aria-label="Your balance">
-          {!loaded ? (
-            <div className="skeleton h-16 w-48" />
-          ) : !me ? (
-            <div className="card p-4">
-              <p className="font-semibold">Which one are you?</p>
-              <p className="text-[14px] text-ink2">Pick your name so PayUp can show your balance.</p>
-              <Link to={`/g/${group.id}/settings#members`} className="mt-2 inline-flex min-h-11 items-center font-semibold text-primary-text underline">
-                Choose in group settings
+        <div className="mb-4 rounded-b-[32px] bg-sage px-4 pt-1 pb-4">
+          <section className="card p-5" aria-label="Your balance">
+            {!loaded ? (
+              <div className="skeleton h-16 w-48" />
+            ) : !me ? (
+              <>
+                <p className="font-semibold">Which one are you?</p>
+                <p className="text-[14px] text-ink2">Pick your name so PayUp can show your balance.</p>
+                <Link to={`/g/${group.id}/settings#members`} className="mt-2 inline-flex min-h-11 items-center font-semibold text-primary-text underline">
+                  Choose in group settings
+                </Link>
+              </>
+            ) : (
+              <>
+                <BalanceWords amount={summary.myBalance} currency={group.currency} size="hero" />
+                {settleCur !== group.currency && fx.rateOk && summary.myBalance !== 0 && (
+                  <p className="mt-1 text-[15px] font-semibold text-ink2">≈ {formatMoney(Math.abs(toSettle(summary.myBalance, group.currency, settleCur, fx.rate)), settleCur)} in {settleCur}</p>
+                )}
+                {summary.myLines.length > 0 && (
+                  <p className="mt-2 text-[14px] text-ink2">
+                    {summary.myLines
+                      .map((l) => (l.amount > 0 ? `${nameOf(l.memberId)} owes you ${formatMoney(l.amount, group.currency)}` : `You owe ${nameOf(l.memberId)} ${formatMoney(-l.amount, group.currency)}`))
+                      .join(' · ')}
+                  </p>
+                )}
+              </>
+            )}
+            <div className="mt-4 flex gap-2">
+              <Link to={`/g/${group.id}/settle`} className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-primary font-semibold text-white">
+                <HandCoins size={18} aria-hidden /> Settle up
+              </Link>
+              <Link to={`/g/${group.id}/balances`} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-surface px-5 font-semibold ring-1 ring-line">
+                <Scale size={18} aria-hidden /> Balances
               </Link>
             </div>
-          ) : (
-            <>
-              <BalanceWords amount={summary.myBalance} currency={group.currency} size="hero" />
-              {settleCur !== group.currency && fx.rateOk && summary.myBalance !== 0 && (
-                <p className="mt-1 text-[15px] font-semibold text-ink2">≈ {formatMoney(Math.abs(toSettle(summary.myBalance, group.currency, settleCur, fx.rate)), settleCur)} in {settleCur}</p>
-              )}
-              <ul className="mt-3 space-y-0.5">
-                {summary.myLines.map((l) => (
-                  <li key={l.memberId} className={cx('text-[15px] font-medium', balanceTone(l.amount))}>
-                    {l.amount > 0 ? `${nameOf(l.memberId)} owes you ${formatMoney(l.amount, group.currency)}` : `You owe ${nameOf(l.memberId)} ${formatMoney(-l.amount, group.currency)}`}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </section>
-
-        <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 py-3">
-          <ActionChip to={`/g/${group.id}/settle`} icon={<HandCoins size={18} />} label="Settle up" primary />
-          <button type="button" onClick={shareLink} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-surface px-4 font-semibold ring-1 ring-line">
-            <Share2 size={18} aria-hidden /> Share
-          </button>
-          <ActionChip to={`/g/${group.id}/balances`} icon={<Scale size={18} />} label="Balances" />
-          <ActionChip to={`/g/${group.id}/totals`} icon={<BarChart3 size={18} />} label="Totals" />
-          <button type="button" onClick={exportCsv} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-surface px-4 font-semibold ring-1 ring-line">
-            <Download size={18} aria-hidden /> Export
-          </button>
+          </section>
+          <div className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4">
+            <button type="button" onClick={shareLink} className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full bg-surface/70 px-4 text-[14px] font-semibold">
+              <Share2 size={16} aria-hidden /> Share
+            </button>
+            <ActionChip to={`/g/${group.id}/totals`} icon={<BarChart3 size={16} />} label="Totals" />
+            <button type="button" onClick={exportCsv} className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full bg-surface/70 px-4 text-[14px] font-semibold">
+              <Download size={16} aria-hidden /> Export
+            </button>
+          </div>
         </div>
 
         {loaded && notJoined.length > 0 && (
@@ -159,6 +166,7 @@ function GroupPage() {
 
         <div className="flex items-center gap-2 px-4 pt-1 pb-2">
           <Segmented
+            full
             label="Show expenses for"
             value={meFilter}
             onChange={(v) => prefs.setMeFilter(v)}
@@ -167,7 +175,6 @@ function GroupPage() {
               { value: 'all', label: 'All' },
             ]}
           />
-          <span className="flex-1" />
           <IconButton label={searchOpen ? 'Close search' : 'Search'} onClick={() => { setSearchOpen((s) => !s); setQ(''); }} className="bg-surface ring-1 ring-line">
             {searchOpen ? <X size={20} /> : <Search size={20} />}
           </IconButton>
@@ -194,7 +201,7 @@ function GroupPage() {
         ) : (
           filtered.map((sec) => (
             <section key={sec.key} aria-label={formatMonthKey(sec.key)}>
-              <h2 className="px-5 pt-4 pb-1.5 text-[13px] font-bold tracking-wide text-ink2 uppercase">{formatMonthKey(sec.key)}</h2>
+              <h2 className="px-5 pt-4 pb-1.5 font-sans text-[13px] font-bold tracking-wider text-ink2 uppercase">{formatMonthKey(sec.key)}</h2>
               <ul className="card mx-3 divide-y divide-line overflow-hidden">
                 {sec.items.map((e) => (
                   <li key={e.id}>
@@ -228,7 +235,7 @@ function GroupPage() {
 
 function ActionChip({ to, icon, label, primary }: { to: string; icon: React.ReactNode; label: string; primary?: boolean }) {
   return (
-    <Link to={to} className={cx('inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 font-semibold', primary ? 'bg-primary text-white' : 'bg-surface ring-1 ring-line')}>
+    <Link to={to} className={cx('inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full px-4 text-[14px] font-semibold', primary ? 'bg-primary text-white' : 'bg-surface/70')}>
       <span aria-hidden>{icon}</span>
       {label}
     </Link>

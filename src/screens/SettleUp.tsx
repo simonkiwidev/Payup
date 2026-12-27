@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { CurrencyPicker } from '../components/pickers';
 import { useToast } from '../components/toast';
-import { Avatar, Button, EmptyState, Header, Modal, Screen, SkeletonList, Toggle, cx } from '../components/ui';
+import { Avatar, Button, EmptyState, Header, Modal, Screen, SkeletonList, cx } from '../components/ui';
 import { updateGroup } from '../data/api';
 import { useSummary } from '../data/derive';
 import { useGroupData } from '../data/store';
@@ -35,8 +35,8 @@ function SettleUpInner({ groupId }: { groupId: string }) {
   const combined = useMemo(() => cleanCombined(group.combined, ids), [group.combined, ids]);
   const homes = useMemo(() => households(combined), [combined]);
   const settle = useMemo(
-    () => (Object.keys(combined).length ? combinedSettle(expenses.filter((e) => !e.deleted), group.simplifyDebts, ids, combined) : { transfers: s.transfers, inside: [] }),
-    [combined, expenses, group.simplifyDebts, ids, s.transfers],
+    () => (Object.keys(combined).length ? combinedSettle(expenses.filter((e) => !e.deleted), true, ids, combined) : { transfers: s.transfers, inside: [] }),
+    [combined, expenses, ids, s.transfers],
   );
   const cur = group.currency;
   const settleCur = group.settleCurrency || cur;
@@ -81,7 +81,7 @@ function SettleUpInner({ groupId }: { groupId: string }) {
   return (
     <Screen>
       <Header back={`/g/${group.id}`} title="Settle up" subtitle={`${group.emoji} ${group.name}`} />
-      <div className="card mx-4 mb-3 space-y-3 p-4">
+      <div className="mx-4 mb-3 space-y-3 rounded-[22px] bg-sage p-4">
         <div className="flex items-center gap-3">
           <span className="flex-1">
             <span className="block font-semibold">Settle up in</span>
@@ -92,7 +92,7 @@ function SettleUpInner({ groupId }: { groupId: string }) {
           </button>
         </div>
         {converting && (
-          <div className="rounded-2xl bg-surface2 p-3">
+          <div className="rounded-2xl bg-surface/70 p-3">
             <div className="flex flex-wrap items-center gap-2 text-[15px]">
               <span>1 {settleCur} =</span>
               <input inputMode="decimal" aria-label="Settle-up exchange rate" className="w-28 rounded-xl border border-line bg-surface px-2 py-1.5 font-semibold" value={fx.rateStr} onChange={(e) => fx.setRateStr(e.target.value)} placeholder="rate" />
@@ -110,12 +110,6 @@ function SettleUpInner({ groupId }: { groupId: string }) {
             </p>
           </div>
         )}
-        <Toggle
-          checked={group.simplifyDebts}
-          onChange={(v) => updateGroup(group.id, { simplifyDebts: v }, me, `Simplify debts turned ${v ? 'on' : 'off'}`)}
-          label="Simplify debts"
-          description={group.simplifyDebts ? 'Showing the fewest payments to settle everyone.' : 'Showing who owes whom from each expense.'}
-        />
       </div>
       {me && !(m(me)?.paymentDetails?.length) && sorted.some((t) => t.to === me) && (
         <Link to="/settings#pay-me" className="mx-4 mb-3 flex min-h-12 items-center gap-3 rounded-2xl bg-sel px-4 py-3 font-semibold text-ink">
@@ -130,17 +124,18 @@ function SettleUpInner({ groupId }: { groupId: string }) {
         <ul className="space-y-3 px-4">
           {sorted.map((t) => {
             const mine = isMine(t);
+            const toMe = t.to === myAccount || t.to === me;
             const details = detailsFor(m(t.to)?.paymentDetails, shownCur);
             return (
-              <li key={t.from + t.to} className={cx('card p-4', mine && 'ring-2 ring-primary')}>
-                {mine && <p className="mb-2 text-[12px] font-bold tracking-wide text-primary-text uppercase">Involves you</p>}
+              <li key={t.from + t.to} className={cx('card p-4', mine && (toMe ? 'border-2 !border-owed' : 'border-2 !border-owe'))}>
+                {mine && <p className={cx('mb-2 text-[12px] font-bold tracking-wider uppercase', toMe ? 'text-owed' : 'text-owe')}>{toMe ? 'Coming to you' : 'You pay'}</p>}
                 <div className="flex items-center gap-2">
                   <span className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
                     <Avatar member={m(t.from)} size={44} />
                     <span className="w-full truncate font-semibold">{who(t.from)}</span>
                   </span>
                   <span className="flex flex-col items-center">
-                    <span className="money text-[24px] font-bold">{formatMoney(inSettle(t.amount), shownCur)}</span>
+                    <span className={cx('money text-[26px] font-bold', mine && (toMe ? 'text-owed' : 'text-owe'))}>{formatMoney(inSettle(t.amount), shownCur)}</span>
                     {converting && fx.rateOk && <span className="tabular text-[12px] text-ink2">= {formatMoney(t.amount, cur)}</span>}
                     <ArrowRight size={36} strokeWidth={2.5} aria-label="pays" className="text-primary-text" />
                     <span className="text-[12px] text-ink2">pays</span>
@@ -154,7 +149,7 @@ function SettleUpInner({ groupId }: { groupId: string }) {
                   {nm(t.from)} pays {nm(t.to)} {formatMoney(inSettle(t.amount), shownCur)}
                 </p>
                 {details.length > 0 && (
-                  <div className="mt-3 rounded-2xl bg-surface2 p-3">
+                  <div className="mt-3 rounded-2xl bg-sage p-3">
                     <p className="mb-1 flex items-center gap-1 text-[13px] font-semibold text-ink2">
                       <Wallet size={15} aria-hidden /> {t.to === me ? 'Your payment details' : `How to pay ${nm(t.to)}`}
                     </p>
