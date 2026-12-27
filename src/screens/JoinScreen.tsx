@@ -1,11 +1,13 @@
 import { Check, Loader2, UserPlus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useOnline } from '../components/OfflineBanner';
 import { Avatar, Button, EmptyState, Header, Screen, SkeletonList, inputCls } from '../components/ui';
 import { addMember, claimMember, joinGroup } from '../data/api';
 import { useGroupData, useStore } from '../data/store';
 import { prefs } from '../lib/prefs';
+import { formatMoney } from '../lib/money';
+import { billStatus } from '../lib/quickBill';
 import { InAppBrowserGate, OpenInAppHint } from '../components/OpenInApp';
 import { inAppBrowser, isIOS, isStandalone } from '../lib/browserEnv';
 
@@ -13,10 +15,12 @@ export default function JoinScreen() {
   const { groupId } = useParams();
   const [params] = useSearchParams();
   const code = params.get('code') ?? '';
+  // a "Split a bill" link: it should just work, wherever it was opened (even inside Messenger)
+  const billLinkMode = params.get('bill') === '1';
   const nav = useNavigate();
   const online = useOnline();
   const store = useStore();
-  const { group, members, me, loaded } = useGroupData(groupId);
+  const { group, members, allExpenses, me, loaded } = useGroupData(groupId);
   const [error, setError] = useState<string | null>(null);
   const [newName, setNewName] = useState(prefs.getName());
   const tried = useRef(false);
@@ -26,10 +30,10 @@ export default function JoinScreen() {
   const app = inAppBrowser();
   const standalone = isStandalone();
   const [gateOff, setGateOff] = useState(() => sessionStorage.getItem('payup.inAppOk') === '1');
-  const gated = Boolean(app) && !standalone && !gateOff && !alreadyMember;
+  const gated = Boolean(app) && !standalone && !gateOff && !alreadyMember && !billLinkMode;
   const [hintOff, setHintOff] = useState(false);
   const mobile = isIOS() || /Android/i.test(navigator.userAgent);
-  const showHint = !app && !standalone && mobile && !hintOff;
+  const showHint = !app && !standalone && mobile && !hintOff && !billLinkMode;
   const link = window.location.href;
   const hint = showHint ? <OpenInAppHint link={link} onClose={() => setHintOff(true)} /> : null;
 
@@ -65,16 +69,20 @@ export default function JoinScreen() {
   if (!group || !loaded) {
     return (
       <Screen>
-        <Header back="/" title="Joining group…" />
+        <Header back="/" title={billLinkMode ? 'Opening the bill…' : 'Joining group…'} />
         {hint}
+        {billLinkMode && params.get('t') && <p className="px-5 pt-2 text-[17px] font-semibold">{params.get('by') ? `${params.get('by')} is splitting ` : ''}{params.get('t')}</p>}
         <div className="flex items-center justify-center gap-2 py-6 text-ink2">
-          <Loader2 className="animate-spin" aria-hidden /> Opening the invite
+          <Loader2 className="animate-spin" aria-hidden /> {billLinkMode ? 'Opening the bill' : 'Opening the invite'}
         </div>
         <SkeletonList rows={3} />
       </Screen>
     );
   }
 
+  const isBillGroup = group.kind === 'bill';
+  const home = isBillGroup ? `/b/${group.id}` : `/g/${group.id}`;
+  if (me && isBillGroup) return <Navigate to={home} replace />;
   if (me) {
     const m = members.find((x) => x.id === me)!;
     return (
@@ -88,8 +96,56 @@ export default function JoinScreen() {
   const pick = (memberId: string) => {
     if (!prefs.getName()) prefs.setName(members.find((m) => m.id === memberId)?.name ?? '');
     claimMember(group, members, memberId, true);
-    nav(`/g/${group.id}`, { replace: true });
+    nav(home, { replace: true });
   };
+  const join = (name: string) => {
+    if (!name.trim()) return;
+    if (!prefs.getName()) prefs.setName(name);
+    addMember(group.id, name, members.length, null, true);
+    nav(home, { replace: true });
+  };
+
+  if (isBillGroup) {
+    const payer = members.find((m) => m.claimedBy === group.createdBy);
+    const unclaimed = members.filter((m) => m.active && !m.claimedBy);
+    const bill = billStatus(members, allExpenses)?.bill;
+    return (
+      <Screen className="anim-sheet">
+        <Header back="/" title={`🧾 ${group.name}`} />
+        {bill && <p className="money px-5 pt-1 text-[36px] font-bold">{formatMoney(bill.amount, bill.currency)}</p>}
+        <p className="px-5 pt-2 text-[17px] text-ink2">{payer ? `${payer.name} paid` : 'Someone paid'} and is splitting it. Tick what you had and see what you owe. No app or account needed.</p>
+        <form
+          className="card mx-4 mt-4 p-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            join(newName);
+          }}
+        >
+          <label htmlFor="bill-name" className="mb-2 block text-[20px] font-bold">
+            What's your name?
+          </label>
+          <div className="flex gap-2">
+            <input id="bill-name" autoFocus autoComplete="given-name" className={inputCls} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Your name" maxLength={40} />
+            <Button type="submit" disabled={!newName.trim()}>
+              Continue
+            </Button>
+          </div>
+        </form>
+        {unclaimed.length > 0 && (
+          <div className="px-4 pt-5">
+            <p className="mb-2 px-1 font-semibold">Or tap your name</p>
+            <div className="flex flex-wrap gap-2">
+              {unclaimed.map((m) => (
+                <button key={m.id} type="button" onClick={() => pick(m.id)} className="inline-flex min-h-12 items-center gap-2 rounded-full bg-surface py-1 pr-4 pl-1 font-semibold ring-1 ring-line">
+                  <Avatar member={m} size={36} /> {m.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </Screen>
+    );
+  }
 
   return (
     <Screen className="anim-sheet">
@@ -117,10 +173,7 @@ export default function JoinScreen() {
         className="card mx-4 mt-4 p-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!newName.trim()) return;
-          if (!prefs.getName()) prefs.setName(newName);
-          addMember(group.id, newName, members.length, null, true);
-          nav(`/g/${group.id}`, { replace: true });
+          join(newName);
         }}
       >
         <p className="mb-2 font-semibold">I'm new here</p>

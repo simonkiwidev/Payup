@@ -328,6 +328,8 @@ export function saveMyClaims(group: Group, members: Member[], e: Expense, me: st
   const patch: Record<string, unknown> = { updatedAt: Date.now(), updatedBy: me };
   for (const [itemId, v] of Object.entries(claims)) patch[`itemised.items.${itemId}.claims.${me}`] = v && v > 0 ? v : deleteField();
   if (markDone && e.itemised?.request) patch[`itemised.done.${me}`] = e.itemised.request.id;
+  // on a "Split a bill", whoever ticks something joins the bill (for "split unclaimed between everyone")
+  if (group.kind === 'bill' && !e.itemised?.people.includes(me)) patch['itemised.people'] = arrayUnion(me);
   const b = writeBatch(db);
   b.update(doc(db, 'groups', group.id, 'expenses', e.id), patch);
   logActivity(b, group.id, { type: 'expense_edited', memberId: me, expenseId: e.id, summary: `${nameOf(members, me)} ticked what they had on “${e.description}”` });
@@ -341,4 +343,49 @@ export function sendClaimRequest(group: Group, members: Member[], e: Expense, to
   const names = to.map((id) => nameOf(members, id)).join(', ');
   logActivity(b, group.id, { type: 'expense_edited', memberId: actor, expenseId: e.id, summary: `${nameOf(members, actor)} asked ${names} to tick what they had on “${e.description}”` });
   bg(b.commit(), 'claim request');
+}
+
+/* ---------- Split a bill ---------- */
+
+/** A standalone bill is a small group of its own, kept out of the groups list. */
+export function createQuickBill(myName: string, currency: string): string {
+  const gRef = doc(collection(db, 'groups'));
+  const inviteCode = randomId(10);
+  const group: Omit<Group, 'id'> = {
+    name: 'Bill', emoji: '🧾', coverColor: '#4F7D59', type: 'other', kind: 'bill', currency, settleCurrency: currency, simplifyDebts: true,
+    createdAt: Date.now(), createdBy: uid(), archived: false, memberUids: [uid()], inviteCode,
+  };
+  const b = writeBatch(db);
+  b.set(gRef, group);
+  const meRef = doc(collection(db, 'groups', gRef.id, 'members'));
+  b.set(meRef, newMember(myName || 'Me', 0, uid()));
+  logActivity(b, gRef.id, { type: 'group_edited', memberId: meRef.id, summary: `${(myName || 'Someone').trim()} started splitting a bill` });
+  bg(b.commit(), 'start bill');
+  rememberRecovery(gRef.id, inviteCode, meRef.id);
+  return gRef.id;
+}
+
+/** "This looks wrong" on an item, for the payer to fix. */
+export function flagItem(group: Group, members: Member[], e: Expense, itemId: string, me: string, on: boolean) {
+  const b = writeBatch(db);
+  b.update(doc(db, 'groups', group.id, 'expenses', e.id), { [`itemised.flags.${itemId}.${me}`]: on ? Date.now() : deleteField() });
+  if (on) {
+    const item = e.itemised?.items[itemId];
+    logActivity(b, group.id, { type: 'expense_edited', memberId: me, expenseId: e.id, summary: `${nameOf(members, me)} says “${item?.name ?? 'an item'}” looks wrong on “${e.description}”` });
+  }
+  bg(b.commit(), 'flag item');
+}
+
+/** "I've paid": a payment from → to, counted straight away (it can be undone). */
+export function recordBillPayment(group: Group, members: Member[], from: string, to: string, amount: number, actor: string | null): Expense {
+  const now = Date.now();
+  const e: Expense = {
+    id: newExpenseId(group.id), kind: 'payment', description: 'Payment', category: 'payment', date: todayISO(), notes: '',
+    amount, currency: group.currency, fxRate: 1, groupAmount: amount,
+    payers: [{ memberId: from, amount, origAmount: amount }],
+    splitType: 'exact', splits: [{ memberId: to, value: amount, amount, origAmount: amount }],
+    hasReceipt: false, recurring: null, createdBy: actor ?? '', createdAt: now, updatedBy: null, updatedAt: null, deleted: false,
+  };
+  saveExpense({ group, members, expense: e, before: null, actor });
+  return e;
 }

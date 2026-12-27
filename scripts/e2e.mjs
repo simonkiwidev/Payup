@@ -249,6 +249,46 @@ await pb.goto(tripUrl);
 await pa.getByText('Coffee from Alex').waitFor({ timeout: 10000 });
 
 // 7. Offline then sync
+step('Split a bill: no group, one link; a new phone inside Messenger types a name, ticks and pays');
+await pa.goto(BASE + '/');
+await pa.getByRole('link', { name: /Split a bill/ }).click();
+await pa.getByRole('button', { name: 'Paste text' }).click();
+await pa.getByRole('textbox', { name: 'Receipt text' }).fill('NOODLE BAR\n27 Dec 2026\nLaksa 12.00\nChicken rice 8.00\nTeh 3.00\nService 10% 2.30\nTOTAL S$25.30');
+await pa.getByRole('button', { name: 'Fill in the expense' }).click();
+await pa.getByText(/Read 4 lines/).waitFor();
+await pa.getByRole('button', { name: 'You had Laksa' }).click();
+await shot(pa, '14-split-form');
+await pa.getByRole('button', { name: 'Save' }).click();
+await pa.getByText('Saved! Now send the link').waitFor();
+await shot(pa, '15-split-share');
+const billUrl = await pa.getByRole('button', { name: 'Copy' }).getAttribute('data-link');
+assert.match(billUrl, /\/join\/.+bill=1/);
+const bctx = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: `${IOS} Mobile/15E148 [FBAN/MessengerForiOS;FBAV/470.0.0.40.109]` });
+const pq = await bctx.newPage();
+pq.on('pageerror', (e) => console.error('[Kal] pageerror', e.message));
+await pq.goto(billUrl);
+await pq.getByLabel("What's your name?").waitFor({ timeout: 20000 });
+await shot(pq, '16-split-join');
+await pq.getByLabel("What's your name?").fill('Kal');
+await pq.getByRole('button', { name: 'Continue' }).click();
+await pq.getByRole('link', { name: 'Tick what you had' }).click();
+await pq.getByRole('button', { name: /Chicken rice/ }).click();
+await pq.getByRole('button', { name: /Teh/ }).click();
+await pq.getByRole('button', { name: 'Done' }).click();
+// Kal had 11 of the 23 dollars of food, so 11/23 of the S$2.30 service: S$1.10
+await pq.getByRole('button', { name: "I've paid S$12.10" }).waitFor();
+await shot(pq, '17-split-friend');
+await pq.getByRole('button', { name: "I've paid S$12.10" }).click();
+await pq.getByText("You've paid Simon").waitFor();
+await pa.getByText(/All done/).waitFor({ timeout: 20000 });
+await shot(pa, '18-split-done');
+await pa.goto(BASE + '/');
+await pa.getByRole('button', { name: /Past bills/ }).click();
+await pa.getByText('Noodle Bar').waitFor();
+await shot(pa, '19-home-bills');
+await bctx.close();
+await pa.goto(tripUrl);
+
 step('offline add, then sync');
 await A.ctx.setOffline(true);
 await pa.evaluate(() => window.dispatchEvent(new Event('offline')));

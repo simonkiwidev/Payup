@@ -71,7 +71,7 @@ function Claim({ groupId, expenseId }: { groupId: string; expenseId: string }) {
     saveMyClaims(g, members, e, myId, changes, true);
     if (it.request) rememberClaimDone(it.request.id, myId);
     toast(`Saved. Your share: ${formatMoney(preview.totals[myId] ?? 0, cur)}`);
-    nav(`/g/${g.id}/e/${e.id}`, { replace: true });
+    nav(g.kind === 'bill' ? `/b/${g.id}` : `/g/${g.id}/e/${e.id}`, { replace: true });
   };
 
   return (

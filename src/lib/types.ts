@@ -14,6 +14,8 @@ export interface Group {
   settleCurrency?: string;
   /** combined accounts for settling up: member id → the primary member whose account they share */
   combined?: Record<string, string>;
+  /** 'bill' = a standalone "Split a bill": one receipt shared by link, kept out of the groups list */
+  kind?: 'bill';
   createdAt: number;
   createdBy: string;
   archived: boolean;
@@ -163,6 +165,8 @@ export interface Itemised {
   /** everyone on this bill */
   people: string[];
   request: ClaimRequest | null;
+  /** itemId → memberId → when they said the item looks wrong (only the payer edits items) */
+  flags?: Record<string, Record<string, number>>;
   /** memberId → the request id they marked Done */
   done: Record<string, string>;
 }

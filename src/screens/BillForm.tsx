@@ -1,13 +1,14 @@
-import { Calendar, Check, Plus, Trash2, X } from 'lucide-react';
+import { Calendar, Check, ChevronRight, Plus, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Dropdown } from '../components/Dropdown';
 import { CurrencyPicker } from '../components/pickers';
 import { ReceiptScanner, type ScanResult } from '../components/ReceiptScanner';
 import { useToast } from '../components/toast';
-import { Avatar, Button, Header, Screen, SkeletonList, Toggle, cx, inputCls } from '../components/ui';
-import { newExpenseId, saveExpense } from '../data/api';
-import { useGroupData } from '../data/store';
+import { Avatar, Button, Header, Modal, Screen, SkeletonList, Toggle, cx, inputCls } from '../components/ui';
+import { addMember, newExpenseId, saveExpense, updateGroup } from '../data/api';
+import { clearBillDraft } from './SplitStart';
+import { useGroupData, useStore } from '../data/store';
 import { suggestCategory } from '../lib/categories';
 import { allCurrencies } from '../lib/currencies';
 import { todayISO } from '../lib/dates';
@@ -46,6 +47,12 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
   const toast = useToast();
   const { group } = useGroupData(groupId);
   const g = group!;
+  const store = useStore();
+  /** a standalone "Split a bill": the payer is me, the bill's currency is the group's, and people join by link */
+  const quick = g.kind === 'bill';
+  const [newName, setNewName] = useState('');
+  const [toGroup, setToGroup] = useState(false);
+  const otherGroups = store.groups.filter((x) => x.kind !== 'bill' && !x.archived);
   const active = members.filter((m) => m.active || existing?.itemised?.people.includes(m.id));
   const it = existing?.itemised;
 
@@ -53,9 +60,14 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
   const [currency, setCurrency] = useState(existing?.currency ?? g.currency);
   const [rateStr, setRateStr] = useState(existing && existing.currency !== g.currency ? String(existing.fxRate) : '');
   const [rateLoading, setRateLoading] = useState(false);
+  const gc = quick ? currency : g.currency;
   const [date, setDate] = useState(existing?.date ?? todayISO());
   const [payer, setPayer] = useState(existing?.payers[0]?.memberId ?? me ?? active[0]?.id ?? '');
   const [people, setPeople] = useState<string[]>(it?.people ?? active.map((m) => m.id));
+  const activeIds = active.map((m) => m.id).join(',');
+  useEffect(() => {
+    if (quick) setPeople((p) => [...new Set([...p, ...activeIds.split(',').filter(Boolean)])]);
+  }, [quick, activeIds]);
   const [unclaimed, setUnclaimed] = useState<Itemised['unclaimed']>(it?.unclaimed ?? 'payer');
   const [ask, setAsk] = useState(!existing);
   const [rows, setRows] = useState<Row[]>(() =>
@@ -77,11 +89,11 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
   // exchange rate (same behaviour as a normal expense)
   const initialCurrency = useRef(existing?.currency);
   useEffect(() => {
-    if (currency === g.currency) return;
+    if (currency === gc) return;
     if (existing && currency === initialCurrency.current) return;
     let alive = true;
     setRateLoading(true);
-    getRate(currency, g.currency).then((r) => {
+    getRate(currency, gc).then((r) => {
       if (!alive) return;
       setRateLoading(false);
       setRateStr(r ? formatRate(r.rate) : '');
@@ -89,7 +101,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
     return () => {
       alive = false;
     };
-  }, [currency, g.currency, existing]);
+  }, [currency, gc, existing]);
 
   const nameOf = (id: string) => (id === me ? 'You' : (members.find((m) => m.id === id)?.name ?? '?'));
   const update = (id: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
@@ -113,8 +125,8 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
 
   const total = itemList(itemised).reduce((a, i) => a + i.amount, 0);
   const result = useMemo(() => computeItemised(itemised, [{ memberId: payer, amount: Math.max(1, total) }]), [itemised, payer, total]);
-  const rate = currency === g.currency ? 1 : Number(rateStr.replace(',', '.'));
-  const rateOk = currency === g.currency || (Number.isFinite(rate) && rate > 0);
+  const rate = currency === gc ? 1 : Number(rateStr.replace(',', '.'));
+  const rateOk = currency === gc || (Number.isFinite(rate) && rate > 0);
 
   const errors: string[] = [];
   if (!description.trim()) errors.push('Add a description');
@@ -148,11 +160,11 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
   const save = () => {
     if (errors.length) return;
     const now = Date.now();
-    const fxRate = currency === g.currency ? 1 : rate;
-    const groupAmount = convertMinor(total, currency, g.currency, fxRate);
+    const fxRate = currency === gc ? 1 : rate;
+    const groupAmount = convertMinor(total, currency, gc, fxRate);
     const keepRequest = existing?.itemised?.request ?? null;
     const to = people.filter((p) => p !== me);
-    const request = ask && to.length ? { id: randomId(10), to, by: me, at: now } : keepRequest;
+    const request = !quick && ask && to.length ? { id: randomId(10), to, by: me, at: now } : keepRequest;
     const base: Expense = {
       id: existing?.id ?? newExpenseId(g.id),
       kind: 'expense',
@@ -177,6 +189,14 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
       deleted: false,
     };
     const exp = normaliseItemised(base);
+    if (quick) {
+      if (g.name !== description.trim() || g.currency !== currency) updateGroup(g.id, { name: description.trim(), currency, settleCurrency: currency }, me);
+      clearBillDraft(g.id);
+      saveExpense({ group: { ...g, name: description.trim(), currency }, members, expense: exp, before: existing, actor: me, receipt });
+      if (existing) toast('Bill updated');
+      nav(existing ? `/b/${g.id}` : `/b/${g.id}?share=1`, { replace: true });
+      return;
+    }
     saveExpense({ group: g, members, expense: exp, before: existing, actor: me, receipt });
     toast(existing ? 'Bill updated' : request && request !== keepRequest ? `Saved. Asked ${to.map(nameOf).join(', ')} to tick what they had` : 'Saved');
     nav(`/g/${g.id}/e/${exp.id}`, { replace: true });
@@ -189,7 +209,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
     <Screen className="anim-sheet">
       <Header
         back
-        title={existing ? 'Edit itemised bill' : 'Itemised bill'}
+        title={existing ? (quick ? 'Edit bill' : 'Edit itemised bill') : quick ? 'Split a bill' : 'Itemised bill'}
         actions={
           <Button onClick={save} disabled={errors.length > 0} className="!min-h-10 !px-4">
             <Check size={18} aria-hidden /> Save
@@ -197,7 +217,16 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
         }
       />
       <div className="space-y-4 px-4 pb-10">
-        <p className="text-[14px] text-ink2">Add each line from the receipt. Tick who had what if you know, or leave items for people to tick themselves. You can save it unfinished.</p>
+        {quick ? (
+          <p className="text-[14px] text-ink2">Scan or type the receipt, then send everyone one link. They tick what they had and see how to pay you. Nobody needs the app or an account.</p>
+        ) : (
+          <p className="text-[14px] text-ink2">Add each line from the receipt. Tick who had what if you know, or leave items for people to tick themselves. You can save it unfinished.</p>
+        )}
+        {quick && !existing && otherGroups.length > 0 && (
+          <button type="button" onClick={() => setToGroup(true)} className="flex min-h-11 w-full items-center gap-2 rounded-2xl border border-line px-3 text-left text-[14px] font-semibold">
+            <Users size={18} aria-hidden /> <span className="flex-1">Everyone's in one of your groups? Add it there instead</span> <ChevronRight size={18} aria-hidden />
+          </button>
+        )}
 
         {!existing && <ReceiptScanner currencyHints={[currency, g.currency, g.settleCurrency ?? '']} onResult={(r) => void onScan(r)} onError={(m) => toast(m, undefined, 'error')} />}
         {scanNote && <p role="status" className="rounded-2xl border border-line p-3 text-[14px]">{scanNote}</p>}
@@ -217,13 +246,42 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
               <input type="date" value={date} max="2100-12-31" onChange={(e) => e.target.value && setDate(e.target.value)} className="bg-transparent font-semibold outline-none" />
             </label>
           </div>
-          {currency !== g.currency && (
+          {currency !== gc && (
             <label className="flex flex-wrap items-center gap-2 text-[15px]">
               1 {currency} =
               <input className={cx(inputCls, '!w-32 !py-2')} inputMode="decimal" aria-label="Exchange rate" value={rateLoading ? '' : rateStr} placeholder={rateLoading ? 'Loading…' : 'rate'} onChange={(e) => setRateStr(e.target.value)} />
-              {g.currency}
+              {gc}
             </label>
           )}
+          {quick ? (
+            <div>
+              <p className="mb-2 text-[13px] font-semibold text-ink2">Who's splitting (optional)</p>
+              <div className="flex flex-wrap gap-2">
+                {active.map((m) => (
+                  <span key={m.id} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-surface2 py-1 pr-3 pl-1 text-[14px] font-semibold">
+                    <Avatar member={m} size={30} />
+                    {m.id === me ? `${m.name} (you, paid)` : m.name}
+                  </span>
+                ))}
+              </div>
+              <form
+                className="mt-2 flex gap-2"
+                onSubmit={(ev) => {
+                  ev.preventDefault();
+                  if (!newName.trim()) return;
+                  addMember(g.id, newName, members.length, me);
+                  setNewName('');
+                }}
+              >
+                <input className={inputCls} value={newName} onChange={(ev) => setNewName(ev.target.value)} placeholder="Add a name" aria-label="Add a name" maxLength={40} />
+                <Button type="submit" variant="secondary" disabled={!newName.trim()}>
+                  <UserPlus size={18} aria-hidden /> Add
+                </Button>
+              </form>
+              <p className="mt-1 text-[13px] text-ink2">You can skip this: people type their own name when they open the link.</p>
+            </div>
+          ) : (
+          <>
           <label className="block">
             <span className="mb-1 block text-[13px] font-semibold text-ink2">Paid by</span>
             <select className={inputCls} value={payer} onChange={(e) => setPayer(e.target.value)} aria-label="Paid by">
@@ -249,6 +307,8 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
               })}
             </div>
           </div>
+          </>
+          )}
         </div>
 
         <h2 className="pt-2 text-[18px] font-bold">Items</h2>
@@ -361,10 +421,21 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
               </div>
             </div>
           )}
-          {!existing && <Toggle checked={ask} onChange={setAsk} label="Ask everyone to tick what they had" description="They'll see a pop-up next time they open PayUp." />}
+          {!existing && !quick && <Toggle checked={ask} onChange={setAsk} label="Ask everyone to tick what they had" description="They'll see a pop-up next time they open PayUp." />}
         </div>
         {errors.length > 0 && rows.length > 0 && <p className="text-[14px] text-ink2">To save: {errors.join(' · ')}</p>}
       </div>
+      <Modal open={toGroup} onClose={() => setToGroup(false)} title="Add to a group">
+        <ul className="space-y-2">
+          {otherGroups.map((x) => (
+            <li key={x.id}>
+              <button type="button" onClick={() => nav(`/g/${x.id}/bill`, { replace: true })} className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-surface2 px-4 text-left font-semibold">
+                <span aria-hidden className="text-[22px]">{x.emoji}</span> <span className="flex-1">{x.name}</span> <ChevronRight size={18} aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Modal>
       <CurrencyPicker open={pickCur} value={currency} onClose={() => setPickCur(false)} onPick={(c) => setCurrency(c)} />
     </Screen>
   );

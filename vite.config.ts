@@ -31,6 +31,8 @@ export default defineConfig({
         // where the platform allows it (Android, desktop Chrome/Edge), open PayUp links in the installed app
         handle_links: 'preferred',
         launch_handler: { client_mode: ['navigate-existing', 'auto'] },
+        // long-press the app icon (Android, desktop)
+        shortcuts: [{ name: 'Split a bill', short_name: 'Split a bill', description: 'Scan a receipt and send one link', url: '/split', icons: [{ src: '/pwa-192.png', sizes: '192x192' }] }],
         icons: [
           { src: '/pwa-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/pwa-512.png', sizes: '512x512', type: 'image/png' },

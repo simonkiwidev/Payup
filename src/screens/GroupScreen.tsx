@@ -1,6 +1,6 @@
 import { BarChart3, Download, HandCoins, Plus, Scale, Search, Settings, Share2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams, Navigate } from 'react-router-dom';
 import { ExpenseRow } from '../components/ExpenseRow';
 import { PullToRefresh, SwipeRow } from '../components/gestures';
 import { useToast } from '../components/toast';
@@ -22,6 +22,14 @@ import { toSettle } from '../lib/settle';
 import NotFound from './NotFound';
 
 export default function GroupScreen() {
+  const { groupId } = useParams();
+  const { group } = useGroupData(groupId);
+  // a "Split a bill" has its own simpler page
+  if (group?.kind === 'bill') return <Navigate to={`/b/${group.id}`} replace />;
+  return <GroupPage />;
+}
+
+function GroupPage() {
   const { groupId } = useParams();
   const nav = useNavigate();
   const toast = useToast();

@@ -8,8 +8,12 @@
   "build": {
     "command": "npm run build"
   },
+  // a tiny worker fills in link previews for "Split a bill" links (worker/index.js)
+  "main": "worker/index.js",
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/join/*"],
     // serve index.html for deep links like /join/... and /g/... (the app's router handles them)
     "not_found_handling": "single-page-application"
   }

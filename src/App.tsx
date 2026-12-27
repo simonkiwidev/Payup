@@ -19,6 +19,8 @@ import JoinScreen from './screens/JoinScreen';
 import BillForm from './screens/BillForm';
 import ClaimScreen from './screens/ClaimScreen';
 import { ClaimPrompt } from './components/ClaimPrompt';
+import SplitStart from './screens/SplitStart';
+import QuickBillScreen from './screens/QuickBillScreen';
 import NewGroup from './screens/NewGroup';
 import NotFound from './screens/NotFound';
 import PaymentForm from './screens/PaymentForm';
@@ -86,6 +88,8 @@ function Shell() {
           <Route path="/settings" element={<SettingsScreen />} />
           <Route path="/new-group" element={<NewGroup />} />
           <Route path="/join/:groupId" element={<JoinScreen />} />
+          <Route path="/split" element={<SplitStart />} />
+          <Route path="/b/:groupId" element={<QuickBillScreen />} />
           <Route path="/g/:groupId" element={<GroupScreen />} />
           <Route path="/g/:groupId/settings" element={<GroupSettings />} />
           <Route path="/g/:groupId/add" element={<ExpenseForm />} />

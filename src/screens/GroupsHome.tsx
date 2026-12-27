@@ -1,4 +1,5 @@
-import { ChevronDown, ChevronRight, Link2, Plus } from 'lucide-react';
+import { ChevronDown, ChevronRight, Link2, Plus, ReceiptText } from 'lucide-react';
+import { billStatus, isBill, type BillStatus } from '../lib/quickBill';
 import { JoinWithLink } from '../components/OpenInApp';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -42,14 +43,27 @@ export default function GroupsHome() {
     [store.groups, store.members, store.expenses, store.uid, store.loadedGroups],
   );
 
-  const active = rows.filter((r) => !r.group.archived);
-  const archived = rows.filter((r) => r.group.archived);
+  const groupRows = rows.filter((r) => !isBill(r.group));
+  const active = groupRows.filter((r) => !r.group.archived);
+  const archived = groupRows.filter((r) => r.group.archived);
+  const [showPast, setShowPast] = useState(false);
+  const bills = useMemo(
+    () =>
+      rows
+        .filter((r) => isBill(r.group))
+        .map((r) => ({ row: r, st: billStatus(store.members[r.group.id] ?? [], store.expenses[r.group.id] ?? []) }))
+        .filter((b): b is { row: Row; st: BillStatus } => Boolean(b.st))
+        .sort((a, b) => b.st.bill.createdAt - a.st.bill.createdAt),
+    [rows, store.members, store.expenses],
+  );
+  const recentBills = bills.filter((b) => !b.st.done);
+  const pastBills = bills.filter((b) => b.st.done);
 
   const totals = useMemo(() => {
     const m = new Map<string, number>();
-    for (const r of active) m.set(r.group.currency, (m.get(r.group.currency) ?? 0) + r.myBalance);
+    for (const r of [...active, ...bills.map((b) => b.row)]) m.set(r.group.currency, (m.get(r.group.currency) ?? 0) + r.myBalance);
     return [...m];
-  }, [active]);
+  }, [active, bills]);
 
   const loading = !store.uid || !store.groupsLoaded;
   const [joining, setJoining] = useState(false);
@@ -85,20 +99,24 @@ export default function GroupsHome() {
             <div className="skeleton mb-4 h-28" />
             <SkeletonList rows={3} />
           </div>
-        ) : rows.length === 0 ? (
-          <EmptyState
-            emoji="👋"
-            title="No groups yet"
-            body="Create a group for a trip, your home or anything you share. Got an invite link? Tap Join at the top and paste it."
-            action={
-              <Button onClick={() => nav('/new-group')}>
-                <Plus size={18} aria-hidden /> Create a group
-              </Button>
-            }
-          />
+        ) : groupRows.length === 0 && bills.length === 0 ? (
+          <>
+            <SplitBillCard />
+            <EmptyState
+              emoji="👋"
+              title="No groups yet"
+              body="For a trip, your home or anything you share often, make a group. Got an invite link? Tap Join at the top and paste it."
+              action={
+                <Button variant="secondary" onClick={() => nav('/new-group')}>
+                  <Plus size={18} aria-hidden /> Create a group
+                </Button>
+              }
+            />
+          </>
         ) : (
           <>
             <SignInNudge />
+            <SplitBillCard />
             <OverallCard totals={totals} />
             <div className="flex justify-center px-4 pt-4">
               <Segmented
@@ -113,9 +131,31 @@ export default function GroupsHome() {
             </div>
             {view === 'groups' ? (
               <div className="space-y-3 px-4 pt-4">
+                {recentBills.length > 0 && (
+                  <>
+                    <h2 className="px-1 pt-1 text-[17px] font-bold">Recent bills</h2>
+                    {recentBills.map((b) => (
+                      <BillCard key={b.row.group.id} row={b.row} st={b.st} />
+                    ))}
+                    {active.length > 0 && <h2 className="px-1 pt-3 text-[17px] font-bold">Groups</h2>}
+                  </>
+                )}
+                {active.length === 0 && (
+                  <p className="px-1 text-[14px] text-ink2">
+                    No groups yet. <Link to="/new-group" className="font-semibold text-primary-text underline">Create a group</Link> for a trip or your home.
+                  </p>
+                )}
                 {active.map((r) => (
                   <GroupCard key={r.group.id} row={r} />
                 ))}
+                {pastBills.length > 0 && (
+                  <>
+                    <button type="button" className="flex min-h-11 items-center gap-1 px-1 font-semibold text-ink2" onClick={() => setShowPast((s) => !s)} aria-expanded={showPast}>
+                      {showPast ? <ChevronDown size={18} /> : <ChevronRight size={18} />} Past bills ({pastBills.length})
+                    </button>
+                    {showPast && pastBills.map((b) => <BillCard key={b.row.group.id} row={b.row} st={b.st} />)}
+                  </>
+                )}
                 {archived.length > 0 && (
                   <>
                     <button type="button" className="flex min-h-11 items-center gap-1 px-1 font-semibold text-ink2" onClick={() => setShowArchived((s) => !s)} aria-expanded={showArchived}>
@@ -132,6 +172,57 @@ export default function GroupsHome() {
         )}
       </PullToRefresh>
     </Screen>
+  );
+}
+
+function SplitBillCard() {
+  return (
+    <Link to="/split" className="mx-4 mb-3 flex items-center gap-4 rounded-[22px] bg-accent p-4 text-accent-ink shadow-sm active:scale-[0.99]">
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/40" aria-hidden>
+        <ReceiptText size={26} />
+      </span>
+      <span className="flex-1">
+        <span className="block font-display text-[20px] font-bold">Split a bill</span>
+        <span className="block text-[14px]">Scan a receipt and send one link. Everyone ticks what they had. No group needed.</span>
+      </span>
+      <ChevronRight size={22} aria-hidden />
+    </Link>
+  );
+}
+
+function BillCard({ row, st }: { row: Row; st: BillStatus }) {
+  const { group: g, me, myBalance } = row;
+  const iPaid = st.payer === me;
+  const mine = st.people.find((p) => p.id === me);
+  const line = st.done
+    ? 'Done: everyone has paid'
+    : iPaid
+      ? `${st.paidUp} of ${st.sharing} paid · ${st.itemsClaimed} of ${st.itemsTotal} items claimed`
+      : mine && !mine.ticked
+        ? 'Tick what you had'
+        : mine && mine.owes === 0
+          ? "You've paid"
+          : '';
+  return (
+    <Link to={`/b/${g.id}`} className="card flex items-center gap-4 p-4 active:scale-[0.99]">
+      <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[18px] bg-sel text-[28px]" aria-hidden>
+        🧾
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[17px] font-semibold">{st.bill.description}</span>
+        <span className="block text-[13px] text-ink2">
+          {formatMoney(st.bill.amount, st.bill.currency)} · {iPaid ? 'you paid' : 'bill'}
+        </span>
+        {myBalance !== 0 && (
+          <span className={cx('block text-[15px] font-bold', balanceTone(myBalance))}>
+            {myBalance > 0 ? "you're owed " : 'you owe '}
+            <span className="tabular">{formatMoney(Math.abs(myBalance), g.currency)}</span>
+          </span>
+        )}
+        {line && <span className="block text-[13px] text-ink2">{line}</span>}
+      </span>
+      <ChevronRight size={20} className="shrink-0 text-ink2" aria-hidden />
+    </Link>
   );
 }
 
