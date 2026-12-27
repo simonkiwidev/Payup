@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { prefs } from '../lib/prefs';
 import { Button, inputCls } from '../components/ui';
+import { CurrencyPicker } from '../components/pickers';
+import { currencyName } from '../lib/currencies';
 import { EmailSheet, GoogleLogo } from '../components/AccountCard';
 import { useToast } from '../components/toast';
 import { signInWithGoogle } from '../data/account';
@@ -14,6 +16,8 @@ export default function Welcome({ onDone }: { onDone: () => void }) {
   const [emailOpen, setEmailOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<'name' | 'pay'>('name');
+  const [cur, setCur] = useState(prefs.getDefaultCurrency());
+  const [pickCur, setPickCur] = useState(false);
   const [details, setDetails] = useState<PaymentDetail[]>([]);
   const toast = useToast();
   const finish = (r: Awaited<ReturnType<typeof signInWithGoogle>>) => {
@@ -63,6 +67,7 @@ export default function Welcome({ onDone }: { onDone: () => void }) {
           onSubmit={(e) => {
             e.preventDefault();
             if (!name.trim()) return;
+            prefs.setDefaultCurrency(cur);
             setStep('pay');
           }}
         >
@@ -71,6 +76,13 @@ export default function Welcome({ onDone }: { onDone: () => void }) {
           </label>
           <input id="welcome-name" autoFocus autoComplete="given-name" className={inputCls + ' text-ink'} placeholder="e.g. Simon" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
           <p className="mt-2 text-[14px] text-white/80">Friends will see this name in your groups.</p>
+          <button type="button" onClick={() => setPickCur(true)} className="mt-4 flex min-h-12 w-full items-center justify-between rounded-2xl bg-white/15 px-4 text-left ring-1 ring-white/40" aria-label={`My currency: ${cur}. Change`}>
+            <span>
+              <span className="block text-[13px] text-white/80">My currency</span>
+              <b>{cur}</b> · {currencyName(cur)}
+            </span>
+            <span className="font-semibold underline">Change</span>
+          </button>
           <Button type="submit" block className="mt-6 bg-surface !text-primary-text" disabled={!name.trim()}>
             Continue
           </Button>
@@ -96,6 +108,7 @@ export default function Welcome({ onDone }: { onDone: () => void }) {
           </div>
         </div>
         <EmailSheet open={emailOpen} onClose={() => setEmailOpen(false)} memberships={[]} onDone={(r) => finish(r)} initialMode="signin" />
+        <CurrencyPicker open={pickCur} value={cur} onClose={() => setPickCur(false)} onPick={(c) => setCur(c)} />
       </div>
     </div>
   );

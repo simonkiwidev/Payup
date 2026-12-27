@@ -331,7 +331,11 @@ await pa.getByLabel('Member 2 name').fill('Alex');
 await pa.getByRole('button', { name: /^Expense currency SGD/ }).click();
 await pa.getByLabel('Search currencies').fill('THB');
 await pa.getByRole('button', { name: /^THB/ }).first().click();
-await pa.getByText('(your home currency)').waitFor();
+// settle-up now starts the same as the group; pick SGD to settle at home
+await pa.getByText('(same as the group)').waitFor();
+await pa.getByRole('button', { name: /^Settle-up currency THB/ }).click();
+await pa.getByLabel('Search currencies').fill('SGD');
+await pa.getByRole('button', { name: /^SGD/ }).first().click();
 await pa.getByRole('button', { name: 'Create group' }).click();
 await pa.getByText('No expenses yet').waitFor();
 await addExpense(pa, { desc: 'Street food', amount: '2000' });
@@ -362,7 +366,7 @@ await pa.getByRole('button', { name: /^Currency THB/ }).waitFor();
 await pa.getByRole('img', { name: 'Receipt' }).waitFor();
 await shot(pa, '07-receipt-scanned');
 await pa.getByRole('button', { name: 'Save' }).first().click();
-await pa.getByText('Bangkok Noodle House').waitFor().catch(async (e) => { await pa.screenshot({ path: process.env.SHOTS + '/fail.png' }); throw e; });
+await pa.getByText('Bangkok Noodle House').first().waitFor().catch(async (e) => { await pa.screenshot({ path: process.env.SHOTS + '/fail.png' }); throw e; });
 
 step('paste receipt text (Live Text) in another currency');
 await pa.getByRole('link', { name: 'Add expense' }).click();

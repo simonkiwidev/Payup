@@ -84,7 +84,7 @@ export default function SettingsScreen() {
             </Button>
           </div>
         </Field>
-        <Field label="Default currency for new groups">
+        <Field label="My currency" hint="New groups and bills start in this currency. Inside a group, expenses start in the group's own currency (you can change it on each one).">
           <button type="button" className={inputCls + ' flex items-center justify-between text-left'} onClick={() => setPickCur(true)}>
             <span>
               <b>{p.defaultCurrency}</b> · {currencyName(p.defaultCurrency)}
