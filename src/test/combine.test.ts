@@ -45,4 +45,19 @@ describe('combined accounts', () => {
     expect(cleanCombined({ bruce: 'alice', alice: 'cara' }, ids)).toEqual({ alice: 'cara' });
     expect([...households({ bruce: 'alice', cara: 'alice' })]).toEqual([['alice', ['alice', 'bruce', 'cara']]]);
   });
+
+  it("Napier trip: Aunty's payments add up to exactly what she owes", () => {
+    // balances: Simon +468.54, Kathryn +75.88, Kal −248.40, Aunty −296.02; Kal shares Simon's account
+    const e = [ex('simon', 46854, [['kal', 24840], ['aunty', 22014]]), ex('kathryn', 7588, [['aunty', 7588]])];
+    const { transfers, inside } = combinedSettle(e, true, ['simon', 'kathryn', 'kal', 'aunty'], { kal: 'simon' });
+    expect(transfers).toEqual(
+      expect.arrayContaining([
+        { from: 'aunty', to: 'simon', amount: 22014 },
+        { from: 'aunty', to: 'kathryn', amount: 7588 },
+      ]),
+    );
+    expect(transfers).toHaveLength(2);
+    expect(transfers.filter((t) => t.from === 'aunty').reduce((a, t) => a + t.amount, 0)).toBe(29602);
+    expect(inside).toEqual([{ from: 'kal', to: 'simon', amount: 24840 }]);
+  });
 });

@@ -6,7 +6,7 @@ import { useOnline } from '../components/OfflineBanner';
 import { ColorPicker, CurrencyPicker, EmojiPicker } from '../components/pickers';
 import { useToast } from '../components/toast';
 import { Avatar, Button, Confirm, Field, Header, IconButton, Modal, Screen, SectionTitle, SkeletonList, Toggle, inputCls } from '../components/ui';
-import { addMember, claimMember, deleteGroup, updateGroup, updateMember } from '../data/api';
+import { addMember, claimMember, deleteGroup, relabelGroupCurrency, updateGroup, updateMember } from '../data/api';
 import { useGroupData } from '../data/store';
 import { currencyName } from '../lib/currencies';
 import { shareText } from '../lib/share';
@@ -30,6 +30,8 @@ export default function GroupSettings() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteText, setDeleteText] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [pickRelabel, setPickRelabel] = useState(false);
+  const [relabelTo, setRelabelTo] = useState<string | null>(null);
 
   useEffect(() => {
     if (group) setName(group.name);
@@ -106,6 +108,13 @@ export default function GroupSettings() {
             </span>
             {!hasExpenses && <span className="font-semibold text-primary-text">Change</span>}
           </button>
+          {hasExpenses && (
+            <RelabelHint
+              ok={allExpenses.filter((e) => !e.deleted).every((e) => e.currency === group.currency)}
+              currency={group.currency}
+              onStart={() => setPickRelabel(true)}
+            />
+          )}
         </Field>
         <Field label="Settle-up currency" hint="The currency you pay each other back in. Change it any time, e.g. at the end of a trip.">
           <button type="button" className={inputCls + ' flex items-center justify-between text-left'} onClick={() => setPickSettle(true)}>
@@ -186,6 +195,28 @@ export default function GroupSettings() {
         <p className="mt-3 text-center text-ink2">Point a phone camera at this code to join “{group.name}”.</p>
       </Modal>
       {editing && <MemberEditor key={editing.id} member={editing} groupId={group.id} isMe={editing.id === me} onClose={() => setEditing(null)} />}
+      <CurrencyPicker open={pickRelabel} value={group.currency} onClose={() => setPickRelabel(false)} onPick={(c) => c !== group.currency && setRelabelTo(c)} />
+      <Confirm
+        open={relabelTo !== null}
+        title={`Change amounts to ${relabelTo}?`}
+        body={
+          <>
+            Every amount keeps its number and becomes {relabelTo}: for example {group.currency} 89.29 becomes {relabelTo} 89.29. Nothing is converted. Use this if the amounts were typed in {relabelTo} while the group was set to {group.currency}.
+          </>
+        }
+        confirmLabel={`Change to ${relabelTo}`}
+        onClose={() => setRelabelTo(null)}
+        onConfirm={async () => {
+          const to = relabelTo!;
+          setRelabelTo(null);
+          try {
+            await relabelGroupCurrency(group, allExpenses.filter((e) => !e.deleted), to, me, myName);
+            toast(`Amounts are now in ${to}`);
+          } catch {
+            toast("Couldn't change the currency. Check your connection and try again.", undefined, 'error');
+          }
+        }}
+      />
       <Confirm
         open={confirmDelete}
         onClose={() => { setConfirmDelete(false); setDeleteText(''); }}
@@ -267,5 +298,15 @@ function MemberEditor({ member, groupId, onClose, isMe }: { member: Member; grou
         </Button>
       </div>
     </Modal>
+  );
+}
+
+function RelabelHint({ ok, currency, onStart }: { ok: boolean; currency: string; onStart: () => void }) {
+  if (!ok)
+    return <p className="mt-2 text-[13px] text-ink2">Some expenses use another currency, so the group currency can't be relabelled.</p>;
+  return (
+    <button type="button" onClick={onStart} className="mt-2 inline-flex min-h-9 items-center text-[14px] font-semibold text-primary-text underline">
+      Amounts were typed in another currency, not {currency}?
+    </button>
   );
 }

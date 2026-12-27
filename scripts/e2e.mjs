@@ -13,7 +13,7 @@ const browser = await chromium.launch();
 const step = (s) => console.log('•', s);
 
 async function device(name) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, locale: 'en-SG' });
   // deterministic exchange rate for the test
   await ctx.route(/frankfurter\.app|open\.er-api\.com/, (r) => {
     const from = /from=([A-Z]{3})/.exec(r.request().url())?.[1] ?? /latest\/([A-Z]{3})/.exec(r.request().url())?.[1];

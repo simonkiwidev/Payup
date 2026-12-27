@@ -389,3 +389,17 @@ export function recordBillPayment(group: Group, members: Member[], from: string,
   saveExpense({ group, members, expense: e, before: null, actor });
   return e;
 }
+
+/**
+ * The amounts were typed in the wrong currency (e.g. NZ dollars entered while the group was in S$):
+ * relabel the group and every expense to `currency` without converting any amount.
+ * Only for groups where every expense is in the group currency.
+ */
+export async function relabelGroupCurrency(group: Group, expenses: Expense[], currency: string, actor: string | null, actorName: string) {
+  const old = group.currency;
+  const b = writeBatch(db);
+  b.update(doc(db, 'groups', group.id), { currency, settleCurrency: !group.settleCurrency || group.settleCurrency === old ? currency : group.settleCurrency });
+  for (const e of expenses) if (e.currency === old) b.update(doc(db, 'groups', group.id, 'expenses', e.id), { currency });
+  logActivity(b, group.id, { type: 'group_edited', memberId: actor, summary: `${actorName} changed the group's amounts from ${old} to ${currency} (same numbers, new currency)` });
+  await b.commit();
+}
