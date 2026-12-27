@@ -10,6 +10,7 @@ import { addMember, claimMember, deleteGroup, updateGroup, updateMember } from '
 import { useGroupData } from '../data/store';
 import { currencyName } from '../lib/currencies';
 import { shareText } from '../lib/share';
+import { APP_TIP } from '../lib/browserEnv';
 import type { Member, PaymentDetail } from '../lib/types';
 import { PaymentDetailsEditor } from '../components/PaymentDetailsEditor';
 import NotFound from './NotFound';
@@ -44,7 +45,7 @@ export default function GroupSettings() {
   const hasExpenses = allExpenses.some((e) => !e.deleted);
 
   const share = async () => {
-    const r = await shareText(`Join “${group.name}” on PayUp to split expenses:`, `Join ${group.name} on PayUp`, link);
+    const r = await shareText(`Join “${group.name}” on PayUp to split expenses. ${APP_TIP}`, `Join ${group.name} on PayUp`, link);
     if (r === 'copied') toast('Invite link copied');
   };
   const copy = async () => {

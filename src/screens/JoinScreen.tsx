@@ -6,6 +6,8 @@ import { Avatar, Button, EmptyState, Header, Screen, SkeletonList, inputCls } fr
 import { addMember, claimMember, joinGroup } from '../data/api';
 import { useGroupData, useStore } from '../data/store';
 import { prefs } from '../lib/prefs';
+import { InAppBrowserGate, OpenInAppHint } from '../components/OpenInApp';
+import { inAppBrowser, isIOS, isStandalone } from '../lib/browserEnv';
 
 export default function JoinScreen() {
   const { groupId } = useParams();
@@ -20,17 +22,43 @@ export default function JoinScreen() {
   const tried = useRef(false);
   const alreadyMember = store.groups.some((g) => g.id === groupId);
 
+  // Phones open links in a browser, never in the installed web app. Steer people back to the app.
+  const app = inAppBrowser();
+  const standalone = isStandalone();
+  const [gateOff, setGateOff] = useState(() => sessionStorage.getItem('payup.inAppOk') === '1');
+  const gated = Boolean(app) && !standalone && !gateOff && !alreadyMember;
+  const [hintOff, setHintOff] = useState(false);
+  const mobile = isIOS() || /Android/i.test(navigator.userAgent);
+  const showHint = !app && !standalone && mobile && !hintOff;
+  const link = window.location.href;
+  const hint = showHint ? <OpenInAppHint link={link} onClose={() => setHintOff(true)} /> : null;
+
   useEffect(() => {
-    if (!store.uid || !store.groupsLoaded || alreadyMember || tried.current || !groupId || !online) return;
+    if (gated || !store.uid || !store.groupsLoaded || alreadyMember || tried.current || !groupId || !online) return;
     tried.current = true;
     joinGroup(groupId, code).catch((e: { code?: string; message?: string }) => {
       console.error(e);
       setError(e?.code === 'permission-denied' || e?.code === 'not-found' ? 'This invite link is invalid or has expired. Ask for a new one.' : "Couldn't join right now. Check your connection and try again.");
       tried.current = false;
     });
-  }, [store.uid, store.groupsLoaded, alreadyMember, groupId, code, online]);
+  }, [gated, store.uid, store.groupsLoaded, alreadyMember, groupId, code, online]);
 
   if (!code) return <Screen><Header back="/" /><EmptyState emoji="🔗" title="Invite link incomplete" body="The link is missing its code. Ask your friend to share it again." /></Screen>;
+  if (gated && app) {
+    return (
+      <Screen>
+        <Header back="/" title="Open in PayUp" />
+        <InAppBrowserGate
+          app={app}
+          link={link}
+          onContinue={() => {
+            sessionStorage.setItem('payup.inAppOk', '1');
+            setGateOff(true);
+          }}
+        />
+      </Screen>
+    );
+  }
   if (error) return <Screen><Header back="/" /><EmptyState emoji="🔒" title="Can't join" body={error} action={<Button onClick={() => { setError(null); }}>Try again</Button>} /></Screen>;
   if (!online && !alreadyMember) return <Screen><Header back="/" /><EmptyState emoji="📡" title="You're offline" body="Joining a group needs a connection. Connect and this page will carry on." /></Screen>;
 
@@ -38,6 +66,7 @@ export default function JoinScreen() {
     return (
       <Screen>
         <Header back="/" title="Joining group…" />
+        {hint}
         <div className="flex items-center justify-center gap-2 py-6 text-ink2">
           <Loader2 className="animate-spin" aria-hidden /> Opening the invite
         </div>
@@ -65,6 +94,7 @@ export default function JoinScreen() {
   return (
     <Screen className="anim-sheet">
       <Header back="/" title={`${group.emoji} ${group.name}`} subtitle={`${members.filter((m) => m.active).length} members`} />
+      {hint}
       <h2 className="px-5 pt-2 text-[26px] font-extrabold">Which one are you?</h2>
       <p className="px-5 pb-3 text-ink2">Tap your name to see the group from your side: what you owe, what you're owed and every expense. No account needed.</p>
       <ul className="card mx-4 divide-y divide-line">

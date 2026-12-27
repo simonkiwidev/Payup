@@ -115,6 +115,15 @@ Each member can have a list of payment methods (method, details, optional curren
 **Add expense → Scan receipt** (or **Paste text**, for text copied with iPhone/iPad Live Text). The photo is read on the device by [Tesseract](https://github.com/naptha/tesseract.js) (open-source OCR, English + numbers), then plain rules in `src/lib/receiptParse.ts` pick out the total (keywords like *Total*, *Grand total*, *Amount due*, *รวมทั้งสิ้น*; ignores subtotal, tax, cash and change; falls back to the largest amount), the date (many formats, Thai Buddhist years), the currency (symbols and codes; a bare `$` uses the group's dollar currency) and the shop name. The form is filled in and the photo attached; nothing is saved until the person checks it and taps Save.
 The reader files (~7 MB) are copied from `node_modules` into `public/tesseract/` by `scripts/copy-ocr.mjs` before every build/dev run (not committed), served from our own site, downloaded only the first time someone scans, and then cached for offline use.
 
+### Opening invite links in the app
+Phones never open a link inside a Home Screen web app on iPhone: links go to Safari or to the chat app's own browser, and each of those keeps separate data. So PayUp steers people back to their app:
+- **Chat-app browsers** (Messenger, Facebook, Instagram, TikTok, LINE, Snapchat, WeChat; detected from the user agent) show a "This opened inside Messenger" screen first, with **Copy link** and steps for the app or for opening in Safari/Chrome. "Continue here anyway" is still offered.
+- **Safari/Chrome on a phone** shows a dismissible "Have PayUp on your Home Screen?" tip with **Copy link**.
+- **In the app**, **Join** on the home screen takes a pasted invite link (a **Paste link** button where the browser allows it).
+- Invite messages say "Already have the PayUp app? Copy this link, open PayUp and tap Join."
+- The manifest sets `handle_links: "preferred"` and `launch_handler`, so Android and desktop Chrome/Edge can open links straight in the installed app.
+The only complete fix on iPhone is an App Store app (universal links).
+
 ### Accounts (optional)
 - Everyone starts as an anonymous device, so invite links work instantly.
 - **Settings → Account → Continue with Google / email** links that anonymous user to the account. The uid stays the same, so nothing moves.

@@ -1,4 +1,5 @@
-import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
+import { ChevronDown, ChevronRight, Link2, Plus } from 'lucide-react';
+import { JoinWithLink } from '../components/OpenInApp';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { PullToRefresh } from '../components/gestures';
@@ -51,10 +52,24 @@ export default function GroupsHome() {
   }, [active]);
 
   const loading = !store.uid || !store.groupsLoaded;
+  const [joining, setJoining] = useState(false);
 
   return (
     <Screen>
-      <Header title="PayUp" actions={<Button className="!min-h-10 !px-4" onClick={() => nav('/new-group')}><Plus size={18} aria-hidden /> New group</Button>} />
+      <Header
+        title="PayUp"
+        actions={
+          <>
+            <Button variant="secondary" className="!min-h-10 !px-3" onClick={() => setJoining(true)} aria-label="Join a group with a link">
+              <Link2 size={18} aria-hidden /> Join
+            </Button>
+            <Button className="!min-h-10 !px-4" onClick={() => nav('/new-group')}>
+              <Plus size={18} aria-hidden /> New group
+            </Button>
+          </>
+        }
+      />
+      <JoinWithLink open={joining} onClose={() => setJoining(false)} />
       <PullToRefresh
         onRefresh={async () => {
           for (const r of active) await processRecurring(r.group, store.expenses[r.group.id] ?? [], store.members[r.group.id] ?? [], r.me);
@@ -74,7 +89,7 @@ export default function GroupsHome() {
           <EmptyState
             emoji="👋"
             title="No groups yet"
-            body="Create a group for a trip, your home or anything you share. Or open an invite link from a friend."
+            body="Create a group for a trip, your home or anything you share. Got an invite link? Tap Join at the top and paste it."
             action={
               <Button onClick={() => nav('/new-group')}>
                 <Plus size={18} aria-hidden /> Create a group

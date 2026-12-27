@@ -15,6 +15,7 @@ import { formatMonthKey, monthKey } from '../lib/dates';
 import { formatMoney, toDecimalString } from '../lib/money';
 import { prefs } from '../lib/prefs';
 import { shareFile, shareText } from '../lib/share';
+import { APP_TIP } from '../lib/browserEnv';
 import { usePrefs } from '../lib/usePrefs';
 import { useRate } from '../lib/useRate';
 import { toSettle } from '../lib/settle';
@@ -65,7 +66,7 @@ export default function GroupScreen() {
 
   const shareLink = async () => {
     const link = `${location.origin}/join/${group.id}?code=${group.inviteCode}`;
-    const r = await shareText(`${group.emoji} ${group.name} on PayUp: tap the link, pick your name, and see what you owe or are owed.`, `${group.name} on PayUp`, link);
+    const r = await shareText(`${group.emoji} ${group.name} on PayUp: tap the link, pick your name, and see what you owe or are owed. ${APP_TIP}`, `${group.name} on PayUp`, link);
     if (r === 'copied') toast('Link copied – paste it in WhatsApp or any chat');
     else if (r === 'failed') toast("Couldn't share the link", undefined, 'error');
   };

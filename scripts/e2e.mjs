@@ -151,6 +151,41 @@ await ps.locator('li', { hasText: 'Sam' }).getByRole('button').click();
 await ps.getByText(/you're owed/).first().waitFor();
 await ps.getByText('Hotel').waitFor();
 await sctx.close();
+
+step('link opened inside Messenger: shows how to open it in the app first');
+const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)';
+const mctx = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: `${IOS} Mobile/15E148 [FBAN/MessengerForiOS;FBAV/470.0.0.40.109]` });
+await mctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+const pm = await mctx.newPage();
+await pm.goto(link);
+await pm.getByRole('heading', { name: 'This opened inside Messenger' }).waitFor({ timeout: 20000 });
+await pm.getByText('Open in Safari').waitFor();
+await pm.getByRole('button', { name: 'Copy link' }).click();
+await pm.getByRole('button', { name: 'Link copied' }).waitFor();
+assert.equal(await pm.evaluate(() => navigator.clipboard.readText()), link);
+await shot(pm, '08-messenger-gate');
+await pm.getByRole('button', { name: 'Continue here anyway' }).click();
+await pm.getByText('Which one are you?').waitFor({ timeout: 20000 });
+await mctx.close();
+
+step('iPhone Safari: tip to use the installed app instead');
+const ictx = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: `${IOS} Version/17.5 Mobile/15E148 Safari/604.1` });
+const pi = await ictx.newPage();
+await pi.goto(link);
+await pi.getByText('Which one are you?').waitFor({ timeout: 20000 });
+await pi.getByRole('heading', { name: 'Have PayUp on your Home Screen?' }).waitFor();
+await shot(pi, '09-safari-hint');
+await pi.getByRole('button', { name: 'Hide this tip' }).click();
+await pi.getByRole('heading', { name: 'Have PayUp on your Home Screen?' }).waitFor({ state: 'detached' });
+await ictx.close();
+
+step('in the app: Join with a pasted invite link');
+const P = await device('Priya');
+await P.page.getByRole('button', { name: 'Join a group with a link' }).click();
+await P.page.getByLabel('Invite link').fill(`Test trip on PayUp: ${link} thanks`);
+await P.page.getByRole('button', { name: 'Join group' }).click();
+await P.page.getByText('Which one are you?').waitFor({ timeout: 20000 });
+await P.ctx.close();
 await pa.getByText('Coffee from Alex').waitFor({ timeout: 10000 });
 
 // 7. Offline then sync
@@ -227,7 +262,7 @@ await pa.getByRole('button', { name: /^Currency THB/ }).waitFor();
 await pa.getByRole('img', { name: 'Receipt' }).waitFor();
 await shot(pa, '07-receipt-scanned');
 await pa.getByRole('button', { name: 'Save' }).first().click();
-await pa.getByText('Bangkok Noodle House').waitFor();
+await pa.getByText('Bangkok Noodle House').waitFor().catch(async (e) => { await pa.screenshot({ path: process.env.SHOTS + '/fail.png' }); throw e; });
 
 step('paste receipt text (Live Text) in another currency');
 await pa.getByRole('link', { name: 'Add expense' }).click();

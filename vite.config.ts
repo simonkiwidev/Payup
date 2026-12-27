@@ -25,8 +25,12 @@ export default defineConfig({
         background_color: '#E1E8D8', // matches the icon artwork for the launch screen
         display: 'standalone',
         orientation: 'portrait',
+        id: '/',
         start_url: '/',
         scope: '/',
+        // where the platform allows it (Android, desktop Chrome/Edge), open PayUp links in the installed app
+        handle_links: 'preferred',
+        launch_handler: { client_mode: ['navigate-existing', 'auto'] },
         icons: [
           { src: '/pwa-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/pwa-512.png', sizes: '512x512', type: 'image/png' },
