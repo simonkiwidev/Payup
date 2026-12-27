@@ -3,6 +3,7 @@ import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/f
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { auth, db } from '../lib/firebase';
 import type { Activity, Expense, Group, Member } from '../lib/types';
+import { normaliseItemised } from '../lib/itemised';
 
 export interface AccountInfo {
   isAnonymous: boolean;
@@ -154,7 +155,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           onSnapshot(
             collection(db, 'groups', id, 'expenses'),
             (snap) => {
-              setExpenses((s) => ({ ...s, [id]: snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Expense, 'id'>) })) }));
+              setExpenses((s) => ({ ...s, [id]: snap.docs.map((d) => normaliseItemised({ id: d.id, ...(d.data() as Omit<Expense, 'id'>) })) }));
               loaded.e = true;
               markLoaded();
             },

@@ -48,11 +48,12 @@ export function normaliseAmount(tok: string): string | null {
 
 /** Remove things that contain digits but are not amounts (dates, times, percentages, long ids). */
 function stripNonAmounts(line: string): string {
+  const blank = (m: string) => ' '.repeat(m.length);
   return line
-    .replace(/\b\d{1,4}[/.-]\d{1,2}[/.-]\d{2,4}\b/g, ' ')
-    .replace(/\b\d{1,2}:\d{2}(:\d{2})?\s*(am|pm)?\b/gi, ' ')
-    .replace(/\d+(?:[.,]\d+)?\s*%/g, ' ')
-    .replace(/\d{7,}/g, ' ');
+    .replace(/\b\d{1,4}[/.-]\d{1,2}[/.-]\d{2,4}\b/g, blank)
+    .replace(/\b\d{1,2}:\d{2}(:\d{2})?\s*(am|pm)?\b/gi, blank)
+    .replace(/\d+(?:[.,]\d+)?\s*%/g, blank)
+    .replace(/\d{7,}/g, blank);
 }
 
 /** OCR often reads O for 0, l/I for 1, S for 5 inside numbers; fix those only next to digits. */
@@ -63,17 +64,17 @@ function fixDigits(line: string): string {
     .replace(/(?<=\d[.,])[sS](?=\d)/g, '5');
 }
 
-function amountsIn(line: string): { value: string; num: number; hasCents: boolean }[] {
-  const out: { value: string; num: number; hasCents: boolean }[] = [];
+function amountsIn(line: string): { value: string; num: number; hasCents: boolean; start: number }[] {
+  const out: { value: string; num: number; hasCents: boolean; start: number }[] = [];
   const clean = stripNonAmounts(fixDigits(line));
   for (const m of clean.matchAll(AMOUNT)) {
     const v = normaliseAmount(m[1]);
-    if (v) out.push({ value: v, num: Number(v), hasCents: /[.,]\d{2}$/.test(m[1]) });
+    if (v) out.push({ value: v, num: Number(v), hasCents: /[.,]\d{2}$/.test(m[1]), start: (m.index ?? 0) + m[0].length - m[1].length });
   }
   return out;
 }
 
-function findTotal(lines: string[]): Pick<ReceiptGuess, 'total' | 'totalFrom'> {
+function findTotal(lines: string[]): Pick<ReceiptGuess, 'total' | 'totalFrom'> & { line?: number } {
   let best: { prio: number; num: number; value: string; idx: number } | null = null;
   lines.forEach((raw, i) => {
     const line = raw.toLowerCase();
@@ -89,7 +90,7 @@ function findTotal(lines: string[]): Pick<ReceiptGuess, 'total' | 'totalFrom'> {
     const prio = hit[1];
     if (!best || prio > best.prio || (prio === best.prio && a.num > best.num)) best = { prio, num: a.num, value: a.value, idx: i };
   });
-  if (best) return { total: (best as { value: string }).value, totalFrom: 'keyword' };
+  if (best) return { total: (best as { value: string }).value, totalFrom: 'keyword', line: (best as { idx: number }).idx };
 
   // fallback: the largest amount with cents, ignoring cash/change/phone lines
   let largest: { num: number; value: string } | null = null;
@@ -195,10 +196,53 @@ export function findMerchant(lines: string[]): string | undefined {
 
 export function parseReceipt(text: string, opts: { today?: Date; currencyHints?: string[] } = {}): ReceiptGuess {
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const { line: _line, ...total } = findTotal(lines);
+  void _line;
   return {
-    ...findTotal(lines),
+    ...total,
     date: findDate(text, opts.today),
     currency: findCurrency(text, opts.currencyHints),
     merchant: findMerchant(lines),
   };
+}
+
+export interface ReceiptItem {
+  name: string;
+  /** decimal string, negative for discounts */
+  amount: string;
+  /** "bill" = tax, service charge, discount… shared as % of bill */
+  mode: 'equal' | 'bill';
+}
+
+const BILL_LINE = /\b(gst|vat|tax|service|svc|serv\.?\s*ch\w*|tips?|gratuity|discount|disc|rounding|promo|voucher)\b|ภาษี|ค่าบริการ|ส่วนลด/i;
+const DISCOUNT_LINE = /\b(discount|disc|promo|voucher|less)\b|ส่วนลด/i;
+const SKIP_ITEM = /sub\s*-?\s*t[o0]t|t[o0]t[a4][l1i]|amount\s*due|balance|\b(cash|change|tender|tendered|card|visa|master|amex|nets|paynow|qr|points?|qty|items?\s*sold|incl|inclusive)\b|เงินทอน|เงินสด|รวม|ยอด/i;
+
+/**
+ * The individual lines on a receipt (dishes, drinks, tax, service charge…), for an itemised bill.
+ * Reads lines that end in an amount, above the total, skipping totals, payments and contact details.
+ */
+export function parseItems(text: string): ReceiptItem[] {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const { line: totalLine } = findTotal(lines);
+  const upTo = totalLine ?? lines.length;
+  const candidates: { name: string; amt: { value: string; hasCents: boolean }; bill: boolean; discount: boolean }[] = [];
+  for (let i = 0; i < upTo; i++) {
+    const raw = lines[i];
+    if (SKIP_ITEM.test(raw) || NOT_FALLBACK.test(raw.toLowerCase())) continue;
+    const amts = amountsIn(raw);
+    if (!amts.length) continue;
+    const amt = amts[amts.length - 1];
+    // the name is whatever comes before the last number on the line
+    let name = raw.slice(0, amt.start);
+    name = name.replace(/[-–]\s*$/, '').replace(/(?:s\$|nz\$|a\$|us\$|hk\$|\$|฿|€|£|thb|sgd|nzd|aud|usd|rm|rp)\s*$/i, '').replace(/[@x×*:.\s]+$/i, '').replace(/\s+/g, ' ').trim();
+    if ((name.match(/\p{L}/gu) ?? []).length < 2) continue;
+    candidates.push({ name: name.slice(0, 60), amt, bill: BILL_LINE.test(raw), discount: DISCOUNT_LINE.test(raw) });
+  }
+  // receipts in currencies without cents (yen, rupiah…) have no decimals anywhere
+  const withCents = candidates.filter((c) => c.amt.hasCents).length;
+  const needCents = withCents >= candidates.length / 2;
+  return candidates
+    .filter((c) => !needCents || c.amt.hasCents)
+    .map((c) => ({ name: c.name, amount: c.discount && !c.amt.value.startsWith('-') ? `-${c.amt.value}` : c.amt.value, mode: c.bill ? 'bill' : 'equal' }));
 }

@@ -1,5 +1,5 @@
 export type GroupType = 'trip' | 'home' | 'couple' | 'other';
-export type SplitType = 'equal' | 'exact' | 'percent' | 'shares' | 'adjust';
+export type SplitType = 'equal' | 'exact' | 'percent' | 'shares' | 'adjust' | 'itemised';
 export type RecurFreq = 'weekly' | 'fortnightly' | 'monthly' | 'yearly';
 
 export interface Group {
@@ -70,6 +70,8 @@ export interface Expense {
   splitType: SplitType;
   splits: Split[];
   hasReceipt?: boolean;
+  /** an itemised bill: people tick the items they had */
+  itemised?: Itemised;
   recurring: Recurring | null;
   recurringSourceId?: string | null;
   createdBy: string; // memberId (or uid if unknown)
@@ -127,4 +129,38 @@ export interface PaymentDetail {
   accountName?: string;
   /** the owner would rather be paid this way */
   preferred?: boolean;
+}
+
+/** How one line on an itemised bill is shared. "bill" = % of bill (tax, service, tips, discounts). */
+export type ItemMode = 'equal' | 'shares' | 'exact' | 'bill';
+
+export interface BillItem {
+  id: string;
+  name: string;
+  /** expense currency, minor units (negative only for % of bill lines such as discounts) */
+  amount: number;
+  mode: ItemMode;
+  order: number;
+  /** memberId → 1 (equal), share count (shares) or minor units (exact). Absent = not ticked. */
+  claims: Record<string, number>;
+}
+
+export interface ClaimRequest {
+  /** a new id each time it's sent, so it replaces the last one */
+  id: string;
+  to: string[];
+  by: string | null;
+  at: number;
+}
+
+export interface Itemised {
+  /** keyed by item id so people can tick items at the same time without overwriting each other */
+  items: Record<string, BillItem>;
+  /** who pays for items nobody has ticked yet */
+  unclaimed: 'payer' | 'everyone';
+  /** everyone on this bill */
+  people: string[];
+  request: ClaimRequest | null;
+  /** memberId → the request id they marked Done */
+  done: Record<string, string>;
 }

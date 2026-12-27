@@ -80,3 +80,30 @@ Som Tam Nua
     expect(findCurrency('Total 12.00')).toBeUndefined();
   });
 });
+
+describe('receipt item lines', () => {
+  it('reads dishes, tax and service charge from a Singapore receipt', async () => {
+    const { parseItems } = await import('../lib/receiptParse');
+    const text = `TOAST BOX\nDate: 24/12/2026 13:05\nTable 12\n2 Kaya Toast Set    11.60\n1 Iced Milo          3.20\nSubtotal            14.80\nSvc Chg 10%          1.48\nGST 9%               1.47\nTOTAL S$17.75\nVISA                17.75`;
+    expect(parseItems(text)).toEqual([
+      { name: '2 Kaya Toast Set', amount: '11.60', mode: 'equal' },
+      { name: '1 Iced Milo', amount: '3.20', mode: 'equal' },
+      { name: 'Svc Chg 10%', amount: '1.48', mode: 'bill' },
+      { name: 'GST 9%', amount: '1.47', mode: 'bill' },
+    ]);
+  });
+  it('reads Thai lines and turns a discount into a negative % of bill line', async () => {
+    const { parseItems } = await import('../lib/receiptParse');
+    const text = `ร้านส้มตำนัว\n25/12/2569\nส้มตำไทย 1 x 80.00\nไก่ทอด 1 x 120.00\nรวม 200.00\nส่วนลด 20.00\nรวมทั้งสิ้น 180.00\nเงินสด 500.00\nเงินทอน 320.00`;
+    expect(parseItems(text)).toEqual([
+      { name: 'ส้มตำไทย 1', amount: '80.00', mode: 'equal' },
+      { name: 'ไก่ทอด 1', amount: '120.00', mode: 'equal' },
+      { name: 'ส่วนลด', amount: '-20.00', mode: 'bill' },
+    ]);
+  });
+  it('skips addresses, phone numbers and lines after the total', async () => {
+    const { parseItems } = await import('../lib/receiptParse');
+    const text = `BANGKOK NOODLE HOUSE\n123 Sukhumvit Soi 11\nTel 02 123 4567\n2 Pad Thai           360.00\n1 Tom Yum Goong       280.00\nService 10%          64.00\nTOTAL THB 704.00\nThank you 1.00`;
+    expect(parseItems(text).map((i) => i.name)).toEqual(['2 Pad Thai', '1 Tom Yum Goong', 'Service 10%']);
+  });
+});

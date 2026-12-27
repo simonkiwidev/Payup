@@ -70,6 +70,8 @@ export function computeSplit(total: number, type: SplitType, inputs: SplitInput[
       if (amounts.some((a) => a.amount < 0)) return fail('A share would be negative');
       return { ok: true, remaining: 0, amounts };
     }
+    case 'itemised':
+      return fail('Itemised bills are split by their items');
   }
 }
 

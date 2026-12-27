@@ -1,6 +1,6 @@
-import { Calendar, Camera, Check, ChevronDown, Image as ImageIcon, Loader2, Repeat, StickyNote, Trash2, X } from 'lucide-react';
+import { Calendar, Camera, Check, ChevronDown, ChevronRight, ListChecks, Image as ImageIcon, Loader2, Repeat, StickyNote, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { CategoryPicker, CurrencyPicker } from '../components/pickers';
 import { useToast } from '../components/toast';
 import { ReceiptScanner, type ScanResult } from '../components/ReceiptScanner';
@@ -35,6 +35,7 @@ export default function ExpenseForm() {
   if (!group) return groupsLoaded ? <NotFound /> : <Screen><Header back /><SkeletonList /></Screen>;
   if (!loaded) return <Screen><Header back /><SkeletonList /></Screen>;
   if (expenseId && !existing) return <NotFound title="Expense not found" />;
+  if (existing?.itemised) return <Navigate to={`/g/${group.id}/bill/${existing.id}`} replace />;
   return <Form key={expenseId ?? 'new'} groupId={group.id} existing={existing} members={members} me={me} />;
 }
 
@@ -291,6 +292,16 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
         </div>
 
         <div className="card space-y-4 p-4">
+          {!existing && (
+            <Link to={`/g/${g.id}/bill`} className="flex min-h-12 items-center gap-3 rounded-2xl bg-surface2 px-3 py-2">
+              <ListChecks size={22} aria-hidden className="shrink-0 text-primary-text" />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">Itemised bill</span>
+                <span className="block text-[13px] text-ink2">Everyone ticks what they had, with tax and service shared fairly</span>
+              </span>
+              <ChevronRight size={18} aria-hidden className="text-ink2" />
+            </Link>
+          )}
           {!existing && <ReceiptScanner currencyHints={currencyHints} onResult={(r) => void onScan(r)} onError={(m) => toast(m, undefined, 'error')} />}
           {scanned && (
             <div role="status" className="rounded-2xl border border-line p-3 text-[14px]">

@@ -1,4 +1,5 @@
 import { ArrowRight, Edit3, History, MessageCircle, Repeat, RotateCcw, Send, Trash2 } from 'lucide-react';
+import { ItemisedSection } from '../components/ItemisedSection';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -63,7 +64,7 @@ export default function ExpenseDetail() {
   const cur = group.currency;
   const nameOf = (id: string | null | undefined) => (id === me ? 'you' : (members.find((m) => m.id === id)?.name ?? 'someone'));
   const isPayment = e.kind === 'payment';
-  const editPath = isPayment ? `/g/${group.id}/pay/${e.id}` : `/g/${group.id}/e/${e.id}/edit`;
+  const editPath = isPayment ? `/g/${group.id}/pay/${e.id}` : e.itemised ? `/g/${group.id}/bill/${e.id}` : `/g/${group.id}/e/${e.id}/edit`;
 
   const doDelete = () => {
     setConfirmDel(false);
@@ -168,6 +169,8 @@ export default function ExpenseDetail() {
           </ul>
         </>
       )}
+
+      {e.itemised && !e.deleted && <ItemisedSection group={group} members={members} e={e} me={me} />}
 
       {e.hasReceipt && (
         <>

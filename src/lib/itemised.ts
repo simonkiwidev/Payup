@@ -1,0 +1,147 @@
+import { allocate, sum } from './money';
+import type { BillItem, Expense, Itemised } from './types';
+
+export const ITEM_MODES: { id: BillItem['mode']; label: string; hint: string }[] = [
+  { id: 'equal', label: 'Equally', hint: 'shared equally by everyone ticked' },
+  { id: 'shares', label: 'Shares', hint: 'e.g. 2 shares for someone who had double' },
+  { id: 'exact', label: 'Exact amounts', hint: 'type what each person had' },
+  { id: 'bill', label: '% of bill', hint: 'tax, service charge, tips, discounts: shared in proportion to what each person had' },
+];
+
+export function itemList(it: Itemised | undefined): BillItem[] {
+  return Object.values(it?.items ?? {}).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+}
+
+export interface ItemisedResult {
+  /** each person's share of the whole bill, expense currency minor units */
+  totals: Record<string, number>;
+  /** each item: memberId → share (unclaimed money is listed separately) */
+  perItem: Record<string, { shares: Record<string, number>; unclaimed: number }>;
+  /** money on items nobody has ticked yet (before % of bill lines) */
+  unclaimed: number;
+  /** sum of the ordinary (not % of bill) items */
+  itemsTotal: number;
+}
+
+/**
+ * Work out who owes what on an itemised bill.
+ * - Ordinary items are split between the people who ticked them (equally, by shares or exact amounts).
+ * - Anything not ticked goes to the payer(s) or is split between everyone, as the bill says.
+ * - "% of bill" lines (tax, service charge…) are split in proportion to what each person's items came to.
+ * Totals always add up exactly to the sum of the items.
+ */
+export function computeItemised(it: Itemised, payers: { memberId: string; amount: number }[]): ItemisedResult {
+  const totals: Record<string, number> = {};
+  const add = (m: string, x: number) => {
+    if (x) totals[m] = (totals[m] ?? 0) + x;
+  };
+  const perItem: ItemisedResult['perItem'] = {};
+  const payerIds = payers.filter((p) => p.amount !== 0).map((p) => p.memberId);
+  const payerWeights = payers.filter((p) => p.amount !== 0).map((p) => p.amount);
+  const people = it.people.length ? it.people : payerIds;
+
+  // who carries money nobody has claimed
+  const spreadUnclaimed = (amount: number, into: Record<string, number>) => {
+    if (!amount) return;
+    const [ids, weights] = it.unclaimed === 'everyone' || payerIds.length === 0 ? [people, people.map(() => 1)] : [payerIds, payerWeights];
+    if (ids.length === 0) return;
+    allocate(amount, weights).forEach((x, i) => {
+      into[ids[i]] = (into[ids[i]] ?? 0) + x;
+      add(ids[i], x);
+    });
+  };
+
+  const items = itemList(it);
+  const base: Record<string, number> = {};
+  let unclaimed = 0;
+  let itemsTotal = 0;
+
+  for (const item of items.filter((i) => i.mode !== 'bill')) {
+    itemsTotal += item.amount;
+    const shares: Record<string, number> = {};
+    const claimers = Object.entries(item.claims ?? {}).filter(([, v]) => v > 0).sort(([a], [b]) => order(people, a) - order(people, b));
+    let rest = item.amount;
+    if (claimers.length) {
+      let parts: number[];
+      if (item.mode === 'exact') {
+        const want = sum(claimers.map(([, v]) => Math.round(v)));
+        parts = want > item.amount ? allocate(item.amount, claimers.map(([, v]) => v)) : claimers.map(([, v]) => Math.round(v));
+      } else {
+        parts = allocate(item.amount, claimers.map(([, v]) => (item.mode === 'shares' ? Math.round(v * 1e6) : 1)));
+      }
+      claimers.forEach(([m], i) => {
+        shares[m] = parts[i];
+        add(m, parts[i]);
+      });
+      rest = item.amount - sum(parts);
+    }
+    unclaimed += rest;
+    const extra: Record<string, number> = {};
+    spreadUnclaimed(rest, extra);
+    for (const [m, x] of Object.entries({ ...shares })) base[m] = (base[m] ?? 0) + x;
+    for (const [m, x] of Object.entries(extra)) base[m] = (base[m] ?? 0) + x;
+    perItem[item.id] = { shares, unclaimed: rest };
+  }
+
+  // % of bill: in proportion to what each person's items came to
+  const baseIds = Object.keys(base).filter((m) => base[m] > 0).sort((a, b) => order(people, a) - order(people, b));
+  for (const item of items.filter((i) => i.mode === 'bill')) {
+    const shares: Record<string, number> = {};
+    if (baseIds.length) {
+      allocate(item.amount, baseIds.map((m) => base[m])).forEach((x, i) => {
+        shares[baseIds[i]] = x;
+        add(baseIds[i], x);
+      });
+      perItem[item.id] = { shares, unclaimed: 0 };
+    } else {
+      spreadUnclaimed(item.amount, shares);
+      perItem[item.id] = { shares: {}, unclaimed: item.amount };
+    }
+  }
+
+  return { totals, perItem, unclaimed, itemsTotal };
+}
+
+function order(people: string[], m: string) {
+  const i = people.indexOf(m);
+  return i < 0 ? people.length + m.charCodeAt(0) : i;
+}
+
+export function billTotal(it: Itemised): number {
+  return sum(itemList(it).map((i) => i.amount));
+}
+
+/**
+ * Recompute an itemised expense's splits from its items, so ticks made by different
+ * people at the same time always produce consistent balances.
+ */
+export function normaliseItemised(e: Expense): Expense {
+  if (!e.itemised || e.kind !== 'expense') return e;
+  const payers = e.payers.map((p) => ({ memberId: p.memberId, amount: p.origAmount ?? p.amount }));
+  const { totals } = computeItemised(e.itemised, payers);
+  const ids = Object.keys(totals).filter((m) => totals[m] !== 0);
+  const orig = ids.map((m) => totals[m]);
+  if (sum(orig) !== e.amount) return e; // inconsistent data: keep what was saved
+  const group = allocate(e.groupAmount, orig);
+  return { ...e, splitType: 'itemised', splits: ids.map((m, i) => ({ memberId: m, value: orig[i], amount: group[i], origAmount: orig[i] })) };
+}
+
+/** Is this person being asked to tick their items on this bill (and hasn't said Done)? */
+export function needsMyClaim(e: Expense, me: string | null): boolean {
+  const r = e.itemised?.request;
+  if (!me || !r || e.deleted || !r.to.includes(me) || e.itemised?.done?.[me] === r.id) return false;
+  try {
+    return localStorage.getItem(`payup.claimDone.${r.id}`) !== me;
+  } catch {
+    return true;
+  }
+}
+
+/** Remember on this device that I answered this request, even before the save reaches the server. */
+export function rememberClaimDone(requestId: string, me: string) {
+  try {
+    localStorage.setItem(`payup.claimDone.${requestId}`, me);
+  } catch {
+    /* private mode */
+  }
+}

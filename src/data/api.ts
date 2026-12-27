@@ -1,5 +1,5 @@
 import {
-  arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, runTransaction, setDoc, updateDoc, writeBatch, type WriteBatch,
+  arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, runTransaction, setDoc, updateDoc, writeBatch, type WriteBatch,
 } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
 import { randomId } from '../lib/id';
@@ -321,4 +321,24 @@ export function saveMyPaymentDetails(details: PaymentDetail[], mine: { groupId: 
   const b = writeBatch(db);
   for (const m of mine) b.update(doc(db, 'groups', m.groupId, 'members', m.memberId), { paymentDetails: clean });
   bg(b.commit(), 'payment details');
+}
+
+/** Save the items I ticked on an itemised bill (only my ticks change, so people can tick at the same time). */
+export function saveMyClaims(group: Group, members: Member[], e: Expense, me: string, claims: Record<string, number | null>, markDone: boolean) {
+  const patch: Record<string, unknown> = { updatedAt: Date.now(), updatedBy: me };
+  for (const [itemId, v] of Object.entries(claims)) patch[`itemised.items.${itemId}.claims.${me}`] = v && v > 0 ? v : deleteField();
+  if (markDone && e.itemised?.request) patch[`itemised.done.${me}`] = e.itemised.request.id;
+  const b = writeBatch(db);
+  b.update(doc(db, 'groups', group.id, 'expenses', e.id), patch);
+  logActivity(b, group.id, { type: 'expense_edited', memberId: me, expenseId: e.id, summary: `${nameOf(members, me)} ticked what they had on “${e.description}”` });
+  bg(b.commit(), 'save claims');
+}
+
+/** Ask people to tick their items. A new request replaces the last one, so each person gets one prompt per bill. */
+export function sendClaimRequest(group: Group, members: Member[], e: Expense, to: string[], actor: string | null) {
+  const b = writeBatch(db);
+  b.update(doc(db, 'groups', group.id, 'expenses', e.id), { 'itemised.request': { id: randomId(10), to, by: actor, at: Date.now() } });
+  const names = to.map((id) => nameOf(members, id)).join(', ');
+  logActivity(b, group.id, { type: 'expense_edited', memberId: actor, expenseId: e.id, summary: `${nameOf(members, actor)} asked ${names} to tick what they had on “${e.description}”` });
+  bg(b.commit(), 'claim request');
 }

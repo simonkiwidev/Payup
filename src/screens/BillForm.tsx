@@ -1,0 +1,371 @@
+import { Calendar, Check, Plus, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Dropdown } from '../components/Dropdown';
+import { CurrencyPicker } from '../components/pickers';
+import { ReceiptScanner, type ScanResult } from '../components/ReceiptScanner';
+import { useToast } from '../components/toast';
+import { Avatar, Button, Header, Screen, SkeletonList, Toggle, cx, inputCls } from '../components/ui';
+import { newExpenseId, saveExpense } from '../data/api';
+import { useGroupData } from '../data/store';
+import { suggestCategory } from '../lib/categories';
+import { allCurrencies } from '../lib/currencies';
+import { todayISO } from '../lib/dates';
+import { getRate } from '../lib/fx';
+import { randomId } from '../lib/id';
+import { computeItemised, ITEM_MODES, itemList, normaliseItemised } from '../lib/itemised';
+import { convertMinor, currencySymbol, formatMoney, formatRate, parseMoney, toDecimalString } from '../lib/money';
+import { compressImage } from '../lib/receipt';
+import { parseItems } from '../lib/receiptParse';
+import type { BillItem, Expense, ItemMode, Itemised, Member } from '../lib/types';
+import NotFound from './NotFound';
+
+interface Row {
+  id: string;
+  name: string;
+  amount: string;
+  mode: ItemMode;
+  /** memberId → '1' (equal), share count, or a money string (exact) */
+  claims: Record<string, string>;
+}
+
+const modeOptions = ITEM_MODES.map((m) => ({ value: m.id, label: m.label, hint: m.hint }));
+
+export default function BillForm() {
+  const { groupId, expenseId } = useParams();
+  const { group, members, allExpenses, me, loaded, groupsLoaded } = useGroupData(groupId);
+  const existing = expenseId ? (allExpenses.find((e) => e.id === expenseId) ?? null) : null;
+  if (!group) return groupsLoaded ? <NotFound /> : <Screen><Header back /><SkeletonList /></Screen>;
+  if (!loaded) return <Screen><Header back /><SkeletonList /></Screen>;
+  if (expenseId && !existing?.itemised) return <NotFound title="Bill not found" />;
+  return <Form key={expenseId ?? 'new'} groupId={group.id} existing={existing} members={members} me={me} />;
+}
+
+function Form({ groupId, existing, members, me }: { groupId: string; existing: Expense | null; members: Member[]; me: string | null }) {
+  const nav = useNavigate();
+  const toast = useToast();
+  const { group } = useGroupData(groupId);
+  const g = group!;
+  const active = members.filter((m) => m.active || existing?.itemised?.people.includes(m.id));
+  const it = existing?.itemised;
+
+  const [description, setDescription] = useState(existing?.description ?? '');
+  const [currency, setCurrency] = useState(existing?.currency ?? g.currency);
+  const [rateStr, setRateStr] = useState(existing && existing.currency !== g.currency ? String(existing.fxRate) : '');
+  const [rateLoading, setRateLoading] = useState(false);
+  const [date, setDate] = useState(existing?.date ?? todayISO());
+  const [payer, setPayer] = useState(existing?.payers[0]?.memberId ?? me ?? active[0]?.id ?? '');
+  const [people, setPeople] = useState<string[]>(it?.people ?? active.map((m) => m.id));
+  const [unclaimed, setUnclaimed] = useState<Itemised['unclaimed']>(it?.unclaimed ?? 'payer');
+  const [ask, setAsk] = useState(!existing);
+  const [rows, setRows] = useState<Row[]>(() =>
+    it
+      ? itemList(it).map((i) => ({
+          id: i.id,
+          name: i.name,
+          amount: toDecimalString(i.amount, existing!.currency),
+          mode: i.mode,
+          claims: Object.fromEntries(Object.entries(i.claims ?? {}).map(([m, v]) => [m, i.mode === 'exact' ? toDecimalString(v, existing!.currency) : String(v)])),
+        }))
+      : [],
+  );
+  const [receiptTotal, setReceiptTotal] = useState<number | null>(null);
+  const [receipt, setReceipt] = useState<string | null | undefined>(undefined);
+  const [pickCur, setPickCur] = useState(false);
+  const [scanNote, setScanNote] = useState<string | null>(null);
+
+  // exchange rate (same behaviour as a normal expense)
+  const initialCurrency = useRef(existing?.currency);
+  useEffect(() => {
+    if (currency === g.currency) return;
+    if (existing && currency === initialCurrency.current) return;
+    let alive = true;
+    setRateLoading(true);
+    getRate(currency, g.currency).then((r) => {
+      if (!alive) return;
+      setRateLoading(false);
+      setRateStr(r ? formatRate(r.rate) : '');
+    });
+    return () => {
+      alive = false;
+    };
+  }, [currency, g.currency, existing]);
+
+  const nameOf = (id: string) => (id === me ? 'You' : (members.find((m) => m.id === id)?.name ?? '?'));
+  const update = (id: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  const addRow = (r?: Partial<Row>) => setRows((rs) => [...rs, { id: randomId(8), name: '', amount: '', mode: 'equal', claims: {}, ...r }]);
+
+  // turn the rows into the stored shape (amounts in minor units)
+  const itemised: Itemised = useMemo(() => {
+    const items: Record<string, BillItem> = {};
+    rows.forEach((r, order) => {
+      const amount = parseMoney(r.amount.replace(/^-/, ''), currency) ?? 0;
+      const claims: Record<string, number> = {};
+      for (const [m, v] of Object.entries(r.claims)) {
+        if (!people.includes(m)) continue;
+        const n = r.mode === 'exact' ? (parseMoney(v || '0', currency) ?? 0) : Number(v || 0);
+        if (n > 0) claims[m] = n;
+      }
+      items[r.id] = { id: r.id, name: r.name.trim() || 'Item', amount: r.amount.trim().startsWith('-') && r.mode === 'bill' ? -amount : amount, mode: r.mode, order, claims };
+    });
+    return { items, unclaimed, people, request: it?.request ?? null, done: it?.done ?? {} };
+  }, [rows, currency, unclaimed, people, it]);
+
+  const total = itemList(itemised).reduce((a, i) => a + i.amount, 0);
+  const result = useMemo(() => computeItemised(itemised, [{ memberId: payer, amount: Math.max(1, total) }]), [itemised, payer, total]);
+  const rate = currency === g.currency ? 1 : Number(rateStr.replace(',', '.'));
+  const rateOk = currency === g.currency || (Number.isFinite(rate) && rate > 0);
+
+  const errors: string[] = [];
+  if (!description.trim()) errors.push('Add a description');
+  if (rows.length === 0) errors.push('Add at least one item');
+  if (rows.some((r) => !(parseMoney(r.amount.replace(/^-/, ''), currency) ?? 0))) errors.push('Every item needs an amount');
+  if (total <= 0) errors.push('The bill must come to more than zero');
+  if (!payer) errors.push('Choose who paid');
+  if (people.length === 0) errors.push('Pick who was on the bill');
+  if (!rateOk) errors.push('Enter the exchange rate');
+
+  const onScan = async ({ guess, text, file }: ScanResult) => {
+    const cur = guess.currency && allCurrencies().includes(guess.currency) ? guess.currency : currency;
+    if (cur !== currency) setCurrency(cur);
+    if (guess.date) setDate(guess.date);
+    if (guess.merchant && !description.trim()) setDescription(guess.merchant);
+    const found = parseItems(text);
+    const toAdd = found.map((f) => ({ id: randomId(8), name: f.name, amount: f.amount, mode: f.mode as ItemMode, claims: {} }));
+    setRows((rs) => [...rs.filter((r) => r.name.trim() || r.amount.trim()), ...toAdd]);
+    const tot = guess.total ? parseMoney(guess.total, cur) : null;
+    setReceiptTotal(tot);
+    setScanNote(found.length ? `Read ${found.length} line${found.length === 1 ? '' : 's'} from the receipt. Check names and amounts, then tick who had what (or leave it for them).` : "Couldn't pick out the item lines. Add them below.");
+    if (file) {
+      try {
+        setReceipt(await compressImage(file));
+      } catch {
+        /* no attachment */
+      }
+    }
+  };
+
+  const save = () => {
+    if (errors.length) return;
+    const now = Date.now();
+    const fxRate = currency === g.currency ? 1 : rate;
+    const groupAmount = convertMinor(total, currency, g.currency, fxRate);
+    const keepRequest = existing?.itemised?.request ?? null;
+    const to = people.filter((p) => p !== me);
+    const request = ask && to.length ? { id: randomId(10), to, by: me, at: now } : keepRequest;
+    const base: Expense = {
+      id: existing?.id ?? newExpenseId(g.id),
+      kind: 'expense',
+      description: description.trim(),
+      category: existing?.category ?? suggestCategory(description) ?? 'food',
+      date,
+      notes: existing?.notes ?? '',
+      amount: total,
+      currency,
+      fxRate,
+      groupAmount,
+      payers: [{ memberId: payer, amount: groupAmount, origAmount: total }],
+      splitType: 'itemised',
+      splits: [],
+      itemised: { ...itemised, request },
+      hasReceipt: receipt === undefined ? Boolean(existing?.hasReceipt) : Boolean(receipt),
+      recurring: null,
+      createdBy: existing?.createdBy ?? me ?? 'unknown',
+      createdAt: existing?.createdAt ?? now,
+      updatedBy: existing ? me : null,
+      updatedAt: existing ? now : null,
+      deleted: false,
+    };
+    const exp = normaliseItemised(base);
+    saveExpense({ group: g, members, expense: exp, before: existing, actor: me, receipt });
+    toast(existing ? 'Bill updated' : request && request !== keepRequest ? `Saved. Asked ${to.map(nameOf).join(', ')} to tick what they had` : 'Saved');
+    nav(`/g/${g.id}/e/${exp.id}`, { replace: true });
+  };
+
+  const sym = currencySymbol(currency).trim();
+  const diff = receiptTotal !== null ? total - receiptTotal : 0;
+
+  return (
+    <Screen className="anim-sheet">
+      <Header
+        back
+        title={existing ? 'Edit itemised bill' : 'Itemised bill'}
+        actions={
+          <Button onClick={save} disabled={errors.length > 0} className="!min-h-10 !px-4">
+            <Check size={18} aria-hidden /> Save
+          </Button>
+        }
+      />
+      <div className="space-y-4 px-4 pb-10">
+        <p className="text-[14px] text-ink2">Add each line from the receipt. Tick who had what if you know, or leave items for people to tick themselves. You can save it unfinished.</p>
+
+        {!existing && <ReceiptScanner currencyHints={[currency, g.currency, g.settleCurrency ?? '']} onResult={(r) => void onScan(r)} onError={(m) => toast(m, undefined, 'error')} />}
+        {scanNote && <p role="status" className="rounded-2xl border border-line p-3 text-[14px]">{scanNote}</p>}
+
+        <div className="card space-y-3 p-4">
+          <label className="block">
+            <span className="mb-1 block text-[13px] font-semibold text-ink2">Description</span>
+            <input className={inputCls} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Dinner at Jumbo" maxLength={80} aria-label="Description" />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setPickCur(true)} className="min-h-11 rounded-full bg-surface2 px-4 font-semibold" aria-label={`Currency ${currency}. Change`}>
+              {currency}
+            </button>
+            <label className="inline-flex min-h-11 items-center gap-2 rounded-full bg-surface2 px-4">
+              <Calendar size={18} aria-hidden />
+              <span className="sr-only">Date</span>
+              <input type="date" value={date} max="2100-12-31" onChange={(e) => e.target.value && setDate(e.target.value)} className="bg-transparent font-semibold outline-none" />
+            </label>
+          </div>
+          {currency !== g.currency && (
+            <label className="flex flex-wrap items-center gap-2 text-[15px]">
+              1 {currency} =
+              <input className={cx(inputCls, '!w-32 !py-2')} inputMode="decimal" aria-label="Exchange rate" value={rateLoading ? '' : rateStr} placeholder={rateLoading ? 'Loading…' : 'rate'} onChange={(e) => setRateStr(e.target.value)} />
+              {g.currency}
+            </label>
+          )}
+          <label className="block">
+            <span className="mb-1 block text-[13px] font-semibold text-ink2">Paid by</span>
+            <select className={inputCls} value={payer} onChange={(e) => setPayer(e.target.value)} aria-label="Paid by">
+              {active.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.id === me ? `${m.name} (you)` : m.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div>
+            <p className="mb-2 text-[13px] font-semibold text-ink2">Who was on the bill</p>
+            <div className="flex flex-wrap gap-2">
+              {active.map((m) => {
+                const on = people.includes(m.id);
+                return (
+                  <button key={m.id} type="button" aria-pressed={on} onClick={() => setPeople((p) => (on ? p.filter((x) => x !== m.id) : [...p, m.id]))} className={cx('inline-flex min-h-11 items-center gap-2 rounded-full py-1 pr-3 pl-1 text-[14px] font-semibold', on ? 'bg-owed-bg text-owed ring-2 ring-primary' : 'bg-surface2 text-ink2 line-through decoration-2')}>
+                    <Avatar member={m} size={30} />
+                    {m.id === me ? `${m.name} (you)` : m.name}
+                    {on ? <Check size={16} aria-hidden /> : <X size={16} aria-hidden />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <h2 className="pt-2 text-[18px] font-bold">Items</h2>
+        <ul className="space-y-3">
+          {rows.map((r, idx) => {
+            const per = result.perItem[r.id];
+            return (
+              <li key={r.id} className="card space-y-3 p-4">
+                <div className="flex items-center gap-2">
+                  <input className={cx(inputCls, 'min-w-0 flex-1')} aria-label={`Item ${idx + 1} name`} placeholder="Item" value={r.name} maxLength={60} onChange={(e) => update(r.id, { name: e.target.value })} />
+                  <div className="flex w-32 shrink-0 items-center rounded-2xl border border-line bg-surface px-3 focus-within:border-primary">
+                    <span className="text-ink2" aria-hidden>{sym}</span>
+                    <input className="min-w-0 flex-1 bg-transparent py-3 pl-1 text-right font-semibold outline-none tabular" inputMode="decimal" aria-label={`Item ${idx + 1} amount`} placeholder="0.00" value={r.amount} onChange={(e) => update(r.id, { amount: e.target.value.replace(/[^\d.,-]/g, '') })} />
+                  </div>
+                  <button type="button" onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full" aria-label={`Remove item ${idx + 1}`}>
+                    <Trash2 size={18} aria-hidden />
+                  </button>
+                </div>
+                <Dropdown label={`How item ${idx + 1} is split: ${ITEM_MODES.find((m) => m.id === r.mode)!.label}. Change`} value={r.mode} options={modeOptions} onChange={(v) => update(r.id, { mode: v as ItemMode, claims: {} })} />
+                {r.mode === 'bill' ? (
+                  <p className="text-[14px] text-ink2">Shared in proportion to what each person had. Use a minus sign for a discount.</p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {people.map((pid) => {
+                      const on = Boolean(r.claims[pid]);
+                      const m = members.find((x) => x.id === pid);
+                      return (
+                        <span key={pid} className={cx('inline-flex min-h-11 items-center gap-1 rounded-full pr-1 text-[14px] font-semibold', on ? 'bg-owed-bg text-owed ring-2 ring-primary' : 'bg-surface2 text-ink2')}>
+                          <button
+                            type="button"
+                            aria-pressed={on}
+                            aria-label={`${nameOf(pid)} had ${r.name || `item ${idx + 1}`}`}
+                            onClick={() => {
+                              const c = { ...r.claims };
+                              if (on) delete c[pid];
+                              else c[pid] = r.mode === 'exact' ? '' : '1';
+                              update(r.id, { claims: c });
+                            }}
+                            className="inline-flex min-h-11 items-center gap-2 py-1 pr-2 pl-1"
+                          >
+                            <Avatar member={m} size={28} />
+                            {nameOf(pid)}
+                            {on && <Check size={14} aria-hidden />}
+                          </button>
+                          {on && r.mode !== 'equal' && (
+                            <input
+                              className="w-16 rounded-full bg-surface px-2 py-1 text-center text-ink tabular outline-none ring-1 ring-line"
+                              inputMode="decimal"
+                              aria-label={r.mode === 'shares' ? `${nameOf(pid)} shares` : `${nameOf(pid)} amount`}
+                              placeholder={r.mode === 'shares' ? '1' : '0.00'}
+                              value={r.claims[pid]}
+                              onChange={(e) => update(r.id, { claims: { ...r.claims, [pid]: e.target.value.replace(/[^\d.,]/g, '') } })}
+                            />
+                          )}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+                {per && per.unclaimed !== 0 && r.mode !== 'bill' && <p className="text-[13px] font-semibold text-ink2">Not claimed yet: {formatMoney(per.unclaimed, currency)}</p>}
+              </li>
+            );
+          })}
+        </ul>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => addRow()}>
+            <Plus size={18} aria-hidden /> Add item
+          </Button>
+          <Button variant="secondary" onClick={() => addRow({ name: 'Service charge', mode: 'bill' })}>
+            <Plus size={18} aria-hidden /> Tax or service
+          </Button>
+        </div>
+
+        <div className="card space-y-3 p-4">
+          <p className="flex items-baseline justify-between text-[17px] font-bold">
+            <span>Bill total</span>
+            <span className="tabular">{formatMoney(total, currency)}</span>
+          </p>
+          {receiptTotal !== null && diff !== 0 && (
+            <p role="alert" className="text-[14px] font-semibold text-owe">
+              The receipt says {formatMoney(receiptTotal, currency)}, which is {formatMoney(Math.abs(diff), currency)} {diff > 0 ? 'less' : 'more'} than the items. Check for a missing or misread line.
+            </p>
+          )}
+          <ul className="space-y-1 text-[15px]">
+            {people
+              .filter((p) => result.totals[p])
+              .map((p) => (
+                <li key={p} className="flex justify-between">
+                  <span>{nameOf(p)}</span>
+                  <span className="tabular font-semibold">{formatMoney(result.totals[p], currency)}</span>
+                </li>
+              ))}
+          </ul>
+          {result.unclaimed !== 0 && (
+            <div className="rounded-2xl bg-surface2 p-3">
+              <p className="mb-2 text-[14px] font-semibold">
+                Not claimed yet: {formatMoney(result.unclaimed, currency)} (plus its share of tax and service). Until someone ticks it:
+              </p>
+              <div role="radiogroup" aria-label="Who pays for unclaimed items" className="flex flex-wrap gap-2">
+                {(
+                  [
+                    ['payer', `${payer === me ? 'I' : nameOf(payer)} will pay`],
+                    ['everyone', 'Split between everyone'],
+                  ] as const
+                ).map(([v, label]) => (
+                  <button key={v} type="button" role="radio" aria-checked={unclaimed === v} onClick={() => setUnclaimed(v)} className={cx('inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-[14px] font-semibold', unclaimed === v ? 'bg-primary text-white' : 'bg-surface ring-1 ring-line')}>
+                    {unclaimed === v && <Check size={16} aria-hidden />} {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {!existing && <Toggle checked={ask} onChange={setAsk} label="Ask everyone to tick what they had" description="They'll see a pop-up next time they open PayUp." />}
+        </div>
+        {errors.length > 0 && rows.length > 0 && <p className="text-[14px] text-ink2">To save: {errors.join(' · ')}</p>}
+      </div>
+      <CurrencyPicker open={pickCur} value={currency} onClose={() => setPickCur(false)} onPick={(c) => setCurrency(c)} />
+    </Screen>
+  );
+}

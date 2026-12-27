@@ -16,6 +16,9 @@ import GroupScreen from './screens/GroupScreen';
 import GroupSettings from './screens/GroupSettings';
 import GroupsHome from './screens/GroupsHome';
 import JoinScreen from './screens/JoinScreen';
+import BillForm from './screens/BillForm';
+import ClaimScreen from './screens/ClaimScreen';
+import { ClaimPrompt } from './components/ClaimPrompt';
 import NewGroup from './screens/NewGroup';
 import NotFound from './screens/NotFound';
 import PaymentForm from './screens/PaymentForm';
@@ -88,6 +91,9 @@ function Shell() {
           <Route path="/g/:groupId/add" element={<ExpenseForm />} />
           <Route path="/g/:groupId/e/:expenseId" element={<ExpenseDetail />} />
           <Route path="/g/:groupId/e/:expenseId/edit" element={<ExpenseForm />} />
+          <Route path="/g/:groupId/bill" element={<BillForm />} />
+          <Route path="/g/:groupId/bill/:expenseId" element={<BillForm />} />
+          <Route path="/g/:groupId/e/:expenseId/claim" element={<ClaimScreen />} />
           <Route path="/g/:groupId/settle" element={<SettleUp />} />
           <Route path="/g/:groupId/pay" element={<PaymentForm />} />
           <Route path="/g/:groupId/pay/:expenseId" element={<PaymentForm />} />
@@ -97,6 +103,7 @@ function Shell() {
         </Routes>
       </main>
       {tabRoot && <TabBar unread={loc.pathname === '/activity' ? 0 : unread} />}
+      <ClaimPrompt />
     </>
   );
 }

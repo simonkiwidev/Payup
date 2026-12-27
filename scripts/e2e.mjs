@@ -186,6 +186,52 @@ await P.page.getByLabel('Invite link').fill(`Test trip on PayUp: ${link} thanks`
 await P.page.getByRole('button', { name: 'Join group' }).click();
 await P.page.getByText('Which one are you?').waitFor({ timeout: 20000 });
 await P.ctx.close();
+
+step('itemised bill: Simon ticks his item, Alex gets a pop-up and ticks his, tax and service split by %');
+const tripUrl = BASE + '/g/' + /\/join\/([^?]+)/.exec(link)[1];
+await pa.goto(tripUrl + '/add');
+await pa.getByRole('link', { name: /Itemised bill/ }).click();
+await pa.getByRole('button', { name: 'Paste text' }).click();
+await pa.getByRole('textbox', { name: 'Receipt text' }).fill('JUMBO SEAFOOD\n20 Dec 2026\nSteak 50.00\nPasta 17.00\nWine 33.00\nGST 9% 9.00\nService 10% 10.00\nTOTAL S$119.00');
+await pa.getByRole('button', { name: 'Fill in the expense' }).click();
+await pa.getByText(/Read 5 lines/).waitFor();
+assert.equal(await pa.getByLabel('Description').inputValue(), 'Jumbo Seafood');
+await pa.getByRole('button', { name: 'You had Steak' }).click();
+await pa.getByText('Bill total').waitFor();
+await pa.getByText('S$119.00').first().waitFor();
+await shot(pa, '10-itemised-bill');
+await pa.getByRole('button', { name: 'Save' }).first().click();
+await pa.getByText(/Waiting for .*Alex/).waitFor();
+await pa.getByText('Not claimed yet').first().waitFor();
+
+await pb.goto(BASE + '/');
+await pb.getByRole('dialog', { name: 'What did you have?' }).waitFor({ timeout: 20000 });
+await shot(pb, '11-claim-popup');
+await pb.getByRole('button', { name: 'Tick my items' }).click();
+await pb.getByRole('button', { name: /Wine/ }).click();
+// Simon covers the unclaimed pasta, so Alex's share of $19 tax+service is 33% → 33 + 2.97 + 3.30
+await pb.getByText('S$39.27').waitFor();
+await shot(pb, '12-claim-screen');
+await pb.getByRole('button', { name: 'Done' }).click();
+await pb.getByText(/Your share: S\$39.27/).waitFor();
+await pb.waitForTimeout(3000);
+await pb.goto(BASE + '/');
+await pb.getByText('Test trip').waitFor();
+await pb.waitForTimeout(1500);
+assert.equal(await pb.getByRole('dialog', { name: 'What did you have?' }).count(), 0, 'pop-up came back after Done');
+
+await pa.getByText(/Wine/).first().waitFor();
+await pa.locator('li', { hasText: 'Wine' }).getByText('Alex').waitFor({ timeout: 10000 });
+await pa.getByRole('button', { name: 'Ask again' }).click();
+await pa.getByRole('button', { name: 'Everyone' }).click();
+await pa.getByRole('button', { name: /Send to 2 people/ }).click();
+await pb.goto(BASE + '/');
+await pb.getByRole('dialog', { name: 'What did you have?' }).waitFor({ timeout: 20000 });
+await pb.getByRole('button', { name: 'Tick my items' }).click();
+await pb.getByRole('button', { name: 'Done' }).click();
+await pb.getByText(/Your share/).first().waitFor().catch(async (e) => { await pb.screenshot({ path: process.env.SHOTS + '/fail2.png' }); throw e; });
+await pa.goto(tripUrl);
+await pb.goto(tripUrl);
 await pa.getByText('Coffee from Alex').waitFor({ timeout: 10000 });
 
 // 7. Offline then sync
