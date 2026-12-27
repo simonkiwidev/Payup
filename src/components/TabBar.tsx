@@ -20,7 +20,7 @@ export function TabBar({ unread }: { unread: number }) {
             >
               {({ isActive }) => (
                 <>
-                  <span className={cx('relative flex h-8 w-14 items-center justify-center rounded-full', isActive && 'bg-owed-bg')}>
+                  <span className={cx('relative flex h-8 w-14 items-center justify-center rounded-full', isActive && 'bg-sel')}>
                     <t.icon size={22} strokeWidth={isActive ? 2.5 : 2} aria-hidden />
                     {t.badge ? (
                       <span className="absolute -top-1 right-1 min-w-5 rounded-full bg-owe px-1.5 text-center text-[11px] leading-5 font-bold text-white dark:text-slate-900">

@@ -240,7 +240,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
               {active.map((m) => {
                 const on = people.includes(m.id);
                 return (
-                  <button key={m.id} type="button" aria-pressed={on} onClick={() => setPeople((p) => (on ? p.filter((x) => x !== m.id) : [...p, m.id]))} className={cx('inline-flex min-h-11 items-center gap-2 rounded-full py-1 pr-3 pl-1 text-[14px] font-semibold', on ? 'bg-owed-bg text-owed ring-2 ring-primary' : 'bg-surface2 text-ink2 line-through decoration-2')}>
+                  <button key={m.id} type="button" aria-pressed={on} onClick={() => setPeople((p) => (on ? p.filter((x) => x !== m.id) : [...p, m.id]))} className={cx('inline-flex min-h-11 items-center gap-2 rounded-full py-1 pr-3 pl-1 text-[14px] font-semibold', on ? 'bg-sel text-ink ring-2 ring-primary' : 'bg-surface2 text-ink2 line-through decoration-2')}>
                     <Avatar member={m} size={30} />
                     {m.id === me ? `${m.name} (you)` : m.name}
                     {on ? <Check size={16} aria-hidden /> : <X size={16} aria-hidden />}
@@ -276,7 +276,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
                       const on = Boolean(r.claims[pid]);
                       const m = members.find((x) => x.id === pid);
                       return (
-                        <span key={pid} className={cx('inline-flex min-h-11 items-center gap-1 rounded-full pr-1 text-[14px] font-semibold', on ? 'bg-owed-bg text-owed ring-2 ring-primary' : 'bg-surface2 text-ink2')}>
+                        <span key={pid} className={cx('inline-flex min-h-11 items-center gap-1 rounded-full pr-1 text-[14px] font-semibold', on ? 'bg-sel text-ink ring-2 ring-primary' : 'bg-surface2 text-ink2')}>
                           <button
                             type="button"
                             aria-pressed={on}

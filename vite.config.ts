@@ -21,7 +21,7 @@ export default defineConfig({
         name: 'PayUp',
         short_name: 'PayUp',
         description: 'Split group expenses. No ads, no sign-up, every feature free.',
-        theme_color: '#2563EB',
+        theme_color: '#F4F1E6',
         background_color: '#E1E8D8', // matches the icon artwork for the launch screen
         display: 'standalone',
         orientation: 'portrait',

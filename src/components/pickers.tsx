@@ -58,7 +58,7 @@ export function EmojiPicker({ value, onChange }: { value: string; onChange: (e: 
           aria-checked={value === e}
           aria-label={e}
           onClick={() => onChange(e)}
-          className={cx('flex h-12 w-12 items-center justify-center rounded-2xl text-[26px]', value === e ? 'bg-owed-bg ring-3 ring-primary' : 'bg-surface2')}
+          className={cx('flex h-12 w-12 items-center justify-center rounded-2xl text-[26px]', value === e ? 'bg-sel ring-3 ring-primary' : 'bg-surface2')}
         >
           {e}
         </button>
@@ -68,6 +68,8 @@ export function EmojiPicker({ value, onChange }: { value: string; onChange: (e: 
 }
 
 export const COVER_COLORS = [
+  { id: 'sage', value: '#4F7D59', label: 'Sage' },
+  { id: 'mustard', value: '#E9B949', label: 'Mustard' },
   { id: 'blue', value: '#2563EB', label: 'Blue' },
   { id: 'orange', value: '#C2410C', label: 'Orange' },
   { id: 'teal', value: '#0F766E', label: 'Teal' },
@@ -110,7 +112,7 @@ export function CategoryPicker({ open, value, onClose, onPick }: { open: boolean
               onPick(c.id);
               onClose();
             }}
-            className={cx('flex min-h-20 flex-col items-center justify-center gap-1 rounded-2xl p-2 text-center text-[12px] font-semibold', value === c.id ? 'bg-owed-bg text-owed ring-2 ring-primary' : 'bg-surface2 text-ink2')}
+            className={cx('flex min-h-20 flex-col items-center justify-center gap-1 rounded-2xl p-2 text-center text-[12px] font-semibold', value === c.id ? 'bg-sel text-ink ring-2 ring-primary' : 'bg-surface2 text-ink2')}
             aria-pressed={value === c.id}
           >
             <c.icon size={24} aria-hidden />

@@ -11,6 +11,7 @@ Group expense splitting that works like Splitwise, with:
 - **Settle up in a different currency.** Spend in THB on the trip, pay each other back in SGD at home. Each group has a settle-up currency (defaults to your home currency), changeable any time from the Settle up screen.
 - **Payment details.** Add "how to pay me" (e.g. PayNow for SGD, a bank account for NZD) once in Settings. Settle up shows the right one for the currency, with a copy button, and it's added to reminders.
 - **Colour-blind friendly.** Blue/orange instead of red/green, and meaning is never shown by colour alone: there's always a +/− sign, words ("you're owed", "you owe") and/or an arrow.
+- **Look: "Match the icon".** Sage green, cream and mustard to match the app icon, with Fraunces for headings and big amounts and DM Sans for everything else (both bundled, so they work offline). All colours are in `src/index.css`; text meets WCAG AA contrast in light and dark mode.
 - Installable PWA that works offline and syncs live between phones.
 
 Stack: React 19 + TypeScript + Vite, Tailwind CSS 4, lucide-react, React Router, Firebase Anonymous Auth + Cloud Firestore (offline persistence, real-time listeners), `vite-plugin-pwa`. Hosted on Cloudflare Pages.

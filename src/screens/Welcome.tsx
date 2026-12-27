@@ -35,7 +35,7 @@ export default function Welcome({ onDone }: { onDone: () => void }) {
         <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-8">
           <div className="card p-5">
             <p className="text-[13px] font-bold tracking-wide text-ink2 uppercase">Optional</p>
-            <h1 className="mt-1 text-[26px] leading-tight font-extrabold">How do friends pay you back, {name.trim()}?</h1>
+            <h1 className="mt-1 text-[26px] leading-tight font-bold">How do friends pay you back, {name.trim()}?</h1>
             <p className="mt-2 mb-4 text-ink2">Add PayNow, Wise, a bank account or anything else. It's shown when someone settles up with you, so they don't have to ask. You can change it any time in Settings.</p>
             <PaymentDetailsEditor value={details} onChange={setDetails} />
             <div className="mt-5 flex flex-col gap-2">
@@ -56,8 +56,8 @@ export default function Welcome({ onDone }: { onDone: () => void }) {
     <div className="pt-safe flex min-h-full flex-col bg-primary text-white">
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-6 py-10">
         <img src="/logo.png" alt="" width={96} height={96} className="mb-8 h-24 w-24 rounded-[26px] shadow-lg" />
-        <h1 className="text-[40px] leading-tight font-extrabold">Welcome to PayUp</h1>
-        <p className="mt-2 text-[17px] text-blue-100">Split costs with friends. No ads, no sign-up, every feature free.</p>
+        <h1 className="text-[40px] leading-tight font-bold">Welcome to PayUp</h1>
+        <p className="mt-2 text-[17px] text-white/80">Split costs with friends. No ads, no sign-up, every feature free.</p>
         <form
           className="mt-10"
           onSubmit={(e) => {
@@ -70,8 +70,8 @@ export default function Welcome({ onDone }: { onDone: () => void }) {
             What's your name?
           </label>
           <input id="welcome-name" autoFocus autoComplete="given-name" className={inputCls + ' text-ink'} placeholder="e.g. Simon" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
-          <p className="mt-2 text-[14px] text-blue-100">Friends will see this name in your groups.</p>
-          <Button type="submit" block className="mt-6 bg-white !text-primary" disabled={!name.trim()}>
+          <p className="mt-2 text-[14px] text-white/80">Friends will see this name in your groups.</p>
+          <Button type="submit" block className="mt-6 bg-surface !text-primary-text" disabled={!name.trim()}>
             Continue
           </Button>
         </form>
@@ -80,7 +80,7 @@ export default function Welcome({ onDone }: { onDone: () => void }) {
           <div className="flex flex-col gap-2">
             <Button
               block
-              className="bg-white !text-slate-900"
+              className="bg-surface !text-ink"
               disabled={busy}
               onClick={async () => {
                 setBusy(true);

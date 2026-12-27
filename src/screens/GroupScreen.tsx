@@ -171,7 +171,7 @@ export default function GroupScreen() {
         )}
         {filterMember && (
           <div className="px-4 pb-2">
-            <button type="button" onClick={() => { params.delete('member'); setParams(params, { replace: true }); }} className="inline-flex min-h-9 items-center gap-1 rounded-full bg-owed-bg px-3 text-[14px] font-semibold text-owed">
+            <button type="button" onClick={() => { params.delete('member'); setParams(params, { replace: true }); }} className="inline-flex min-h-9 items-center gap-1 rounded-full bg-sel px-3 text-[14px] font-semibold text-ink">
               Showing {filterMember.name}'s expenses <X size={16} aria-label="clear filter" />
             </button>
           </div>
@@ -208,10 +208,11 @@ export default function GroupScreen() {
       <Link
         to={`/g/${group.id}/add`}
         aria-label="Add expense"
-        className="fixed right-5 z-30 flex h-16 w-16 items-center justify-center rounded-full bg-primary text-white shadow-xl shadow-blue-600/30 active:scale-95"
+        className="fixed right-5 z-30 flex h-14 items-center gap-2 rounded-full bg-accent pr-6 pl-5 text-[16px] font-bold text-accent-ink shadow-lg shadow-amber-900/25 active:scale-95"
         style={{ bottom: 'calc(env(safe-area-inset-bottom) + 24px)' }}
       >
-        <Plus size={34} strokeWidth={2.5} aria-hidden />
+        <Plus size={24} strokeWidth={2.5} aria-hidden />
+        <span aria-hidden>Add expense</span>
       </Link>
     </Screen>
   );

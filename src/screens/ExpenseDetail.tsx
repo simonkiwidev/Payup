@@ -114,7 +114,7 @@ export default function ExpenseDetail() {
                 e.description
               )}
             </h2>
-            <p className="tabular mt-1 text-[34px] leading-none font-extrabold">{formatMoney(e.groupAmount, cur)}</p>
+            <p className="money mt-1 text-[36px] leading-none font-bold">{formatMoney(e.groupAmount, cur)}</p>
             {e.currency !== cur && (
               <p className="mt-1 text-[14px] text-ink2">
                 {formatMoney(e.amount, e.currency)} at rate {formatRate(e.fxRate)} ({e.currency} → {cur})

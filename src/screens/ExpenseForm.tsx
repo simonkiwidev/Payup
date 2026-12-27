@@ -280,7 +280,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
                   type="button"
                   aria-pressed={on}
                   onClick={() => setParticipants((s) => (on ? s.filter((x) => x !== m.id) : [...s, m.id]))}
-                  className={cx('inline-flex min-h-11 items-center gap-2 rounded-full py-1 pr-3 pl-1 text-[14px] font-semibold', on ? 'bg-owed-bg text-owed ring-2 ring-primary' : 'bg-surface2 text-ink2 line-through decoration-2')}
+                  className={cx('inline-flex min-h-11 items-center gap-2 rounded-full py-1 pr-3 pl-1 text-[14px] font-semibold', on ? 'bg-sel text-ink ring-2 ring-primary' : 'bg-surface2 text-ink2 line-through decoration-2')}
                 >
                   <Avatar member={m} size={30} />
                   {m.id === me ? `${m.name} (you)` : m.name}
@@ -348,7 +348,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
               </span>
               <input
                 inputMode="decimal"
-                className="min-w-0 flex-1 bg-transparent px-1 py-2 text-[34px] font-extrabold outline-none focus-visible:outline-none tabular"
+                className="min-w-0 flex-1 bg-transparent px-1 py-2 money text-[36px] font-bold outline-none focus-visible:outline-none tabular"
                 placeholder="0.00"
                 aria-label="Amount"
                 value={amountStr}
@@ -619,7 +619,7 @@ function Remainder({ amount, currency, percent }: { amount: number; currency: st
   const done = Math.abs(amount) < 1e-6;
   const txt = percent ? `${Number(Math.abs(amount).toFixed(4))}%` : formatMoney(Math.abs(amount), currency);
   return (
-    <p role="status" className={cx('mt-3 rounded-2xl p-3 text-center font-bold', done ? 'bg-owed-bg text-owed' : 'bg-owe-bg text-owe')}>
+    <p role="status" className={cx('mt-3 rounded-2xl p-3 text-center font-bold', done ? 'bg-sel text-ink' : 'bg-owe-bg text-owe')}>
       {done ? '✓ All assigned' : amount > 0 ? `${txt} left to assign` : `${txt} over the total`}
     </p>
   );

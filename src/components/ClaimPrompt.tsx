@@ -30,7 +30,7 @@ export function ClaimPrompt() {
   return (
     <Modal open onClose={close} title="What did you have?">
       <div className="flex items-start gap-3">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-owed-bg text-owed" aria-hidden>
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-sel text-primary-text" aria-hidden>
           <ListChecks size={24} />
         </span>
         <p className="text-[16px]">

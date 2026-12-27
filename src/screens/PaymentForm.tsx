@@ -158,7 +158,7 @@ function Form({ group, members, me, existing, initialCurrency, initialRate }: { 
                 <span className="text-[22px] font-semibold text-ink2">{currencySymbol(currency).trim()}</span>
                 <input
                   inputMode="decimal"
-                  className="min-w-0 flex-1 bg-transparent px-1 py-2 text-[34px] font-extrabold outline-none focus-visible:outline-none tabular"
+                  className="min-w-0 flex-1 bg-transparent px-1 py-2 money text-[36px] font-bold outline-none focus-visible:outline-none tabular"
                   value={amountStr}
                   placeholder="0.00"
                   aria-label="Amount"

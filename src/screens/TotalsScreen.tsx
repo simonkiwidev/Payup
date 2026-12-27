@@ -64,7 +64,7 @@ function Stat({ label, value, sub, wide }: { label: string; value: string; sub?:
   return (
     <div className={`card p-4 ${wide ? 'col-span-2' : ''}`}>
       <p className="text-[13px] font-semibold text-ink2">{label}</p>
-      <p className={`tabular font-extrabold ${wide ? 'text-[36px] leading-tight' : 'text-[22px]'}`}>{value}</p>
+      <p className={`money font-bold ${wide ? 'text-[36px] leading-tight' : 'text-[22px]'}`}>{value}</p>
       {sub && <p className="text-[13px] text-ink2">{sub}</p>}
     </div>
   );

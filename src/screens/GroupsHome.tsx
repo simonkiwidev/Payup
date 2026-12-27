@@ -141,7 +141,7 @@ function OverallCard({ totals }: { totals: [string, number][] }) {
     <div className="card mx-4 p-5">
       <p className="text-[13px] font-bold tracking-wide text-ink2 uppercase">Overall balance</p>
       {nonZero.length === 0 ? (
-        <p className="mt-1 text-[26px] font-extrabold text-muted">All settled up</p>
+        <p className="money mt-1 text-[26px] font-bold text-muted">All settled up</p>
       ) : (
         <div className="mt-2 flex flex-wrap gap-x-8 gap-y-3">
           {nonZero.map(([cur, v]) => (
@@ -265,7 +265,7 @@ function SignInNudge() {
   const [hidden, setHidden] = useState(() => localStorage.getItem('payup.hideSignInNudge') === '1');
   if (!account?.isAnonymous || hidden) return null;
   return (
-    <div className="mx-4 mb-3 flex items-start gap-3 rounded-[20px] bg-owed-bg p-4 text-owed">
+    <div className="mx-4 mb-3 flex items-start gap-3 rounded-[20px] bg-sel p-4 text-ink">
       <ShieldCheck size={22} className="mt-0.5 shrink-0" aria-hidden />
       <Link to="/settings#account" className="flex-1 text-[15px] font-semibold">
         Sign in with Google or email to keep your groups safe and use them on any device.

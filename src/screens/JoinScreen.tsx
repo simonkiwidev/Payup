@@ -95,7 +95,7 @@ export default function JoinScreen() {
     <Screen className="anim-sheet">
       <Header back="/" title={`${group.emoji} ${group.name}`} subtitle={`${members.filter((m) => m.active).length} members`} />
       {hint}
-      <h2 className="px-5 pt-2 text-[26px] font-extrabold">Which one are you?</h2>
+      <h2 className="px-5 pt-2 text-[26px] font-bold">Which one are you?</h2>
       <p className="px-5 pb-3 text-ink2">Tap your name to see the group from your side: what you owe, what you're owed and every expense. No account needed.</p>
       <ul className="card mx-4 divide-y divide-line">
         {members.filter((m) => m.active).map((m) => (

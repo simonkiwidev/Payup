@@ -20,7 +20,7 @@ export function OfflineBanner() {
   const online = useOnline();
   if (online) return null;
   return (
-    <div role="status" className="pt-safe sticky top-0 z-40 bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900">
+    <div role="status" className="pt-safe sticky top-0 z-40 bg-ink text-bg">
       <div className="mx-auto flex max-w-xl items-center justify-center gap-2 px-4 py-1.5 text-[13px] font-semibold">
         <CloudOff size={16} aria-hidden />
         Offline – changes will sync

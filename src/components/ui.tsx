@@ -10,7 +10,7 @@ export function cx(...c: (string | false | null | undefined)[]) {
 }
 
 /* ---------- Avatars ---------- */
-const AVATAR_BG = ['#2563EB', '#C2410C', '#0F766E', '#7C3AED', '#B45309', '#BE185D', '#334155', '#4D7C0F'];
+const AVATAR_BG = ['#3F6B4A', '#2563EB', '#A4492A', '#0F766E', '#6D4C9F', '#8A6100', '#9D3D63', '#4B5563'];
 
 export function initials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -53,8 +53,8 @@ export function BalanceWords({ amount, currency, size = 'md', subject = 'you' }:
   const sz = {
     sm: { amt: 'text-[15px] font-semibold', word: 'text-[12px]', icon: 14 },
     md: { amt: 'text-[17px] font-bold', word: 'text-[13px]', icon: 16 },
-    lg: { amt: 'text-[26px] font-extrabold', word: 'text-[14px]', icon: 20 },
-    hero: { amt: 'text-[40px] leading-none font-extrabold tracking-tight', word: 'text-[15px]', icon: 24 },
+    lg: { amt: 'money text-[28px] font-bold', word: 'text-[14px]', icon: 20 },
+    hero: { amt: 'money text-[44px] leading-none font-bold', word: 'text-[15px]', icon: 24 },
   }[size];
   return (
     <span className={cx('inline-flex flex-col', balanceTone(amount))}>
@@ -217,7 +217,7 @@ export function CategoryIcon({ category, size = 44, payment }: { category: strin
   const Icon = c.icon;
   return (
     <span
-      className={cx('inline-flex shrink-0 items-center justify-center rounded-[14px]', payment ? 'bg-owed-bg text-owed' : 'bg-surface2 text-ink2')}
+      className={cx('inline-flex shrink-0 items-center justify-center rounded-[14px]', payment ? 'bg-sel text-primary-text' : 'bg-surface2 text-ink2')}
       style={{ width: size, height: size }}
       aria-hidden
     >

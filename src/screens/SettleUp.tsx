@@ -97,7 +97,7 @@ function SettleUpInner({ groupId }: { groupId: string }) {
         />
       </div>
       {me && !(m(me)?.paymentDetails?.length) && sorted.some((t) => t.to === me) && (
-        <Link to="/settings#pay-me" className="mx-4 mb-3 flex min-h-12 items-center gap-3 rounded-2xl bg-owed-bg px-4 py-3 font-semibold text-owed">
+        <Link to="/settings#pay-me" className="mx-4 mb-3 flex min-h-12 items-center gap-3 rounded-2xl bg-sel px-4 py-3 font-semibold text-ink">
           <Wallet size={20} aria-hidden /> Add how people can pay you (PayNow, bank…)
         </Link>
       )}
@@ -119,7 +119,7 @@ function SettleUpInner({ groupId }: { groupId: string }) {
                     <span className="w-full truncate font-semibold">{t.from === me ? 'You' : nm(t.from)}</span>
                   </span>
                   <span className="flex flex-col items-center">
-                    <span className="tabular text-[22px] font-extrabold">{formatMoney(inSettle(t.amount), shownCur)}</span>
+                    <span className="money text-[24px] font-bold">{formatMoney(inSettle(t.amount), shownCur)}</span>
                     {converting && fx.rateOk && <span className="tabular text-[12px] text-ink2">= {formatMoney(t.amount, cur)}</span>}
                     <ArrowRight size={36} strokeWidth={2.5} aria-label="pays" className="text-primary-text" />
                     <span className="text-[12px] text-ink2">pays</span>

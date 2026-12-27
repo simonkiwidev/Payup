@@ -3,33 +3,42 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --c-bg: #f3f5f9;
-  --c-surface: #ffffff;
-  --c-surface2: #eef2f7;
-  --c-border: #e2e8f0;
-  --c-text: #0f172a;
-  --c-text2: #475569;
-  --c-muted: #6b7280;
-  --c-primary: #2563eb;
-  --c-primary-text: #1d4ed8;
+  /* "Match the icon": sage, cream and mustard, with blue = owed to you and orange = you owe */
+  --c-bg: #f4f1e6;
+  --c-surface: #fffcf4;
+  --c-surface2: #eae8da;
+  --c-border: #dddbc9;
+  --c-text: #1f2a1f;
+  --c-text2: #4d5a48;
+  --c-muted: #5e6656;
+  --c-primary: #33553b;
+  --c-primary-text: #2f5236;
+  --c-sel: #dce6d2;
+  --c-sage: #e1e8d8;
+  --c-accent: #e9b949;
+  --c-accent-ink: #2b2100;
   --c-owed: #1d4ed8;
   --c-owe: #c2410c;
-  --c-owed-bg: #dbeafe;
-  --c-owe-bg: #ffedd5;
+  --c-owed-bg: #dce6fb;
+  --c-owe-bg: #fef1e7;
   --c-owed-bar: #1d4ed8;
   --c-owe-bar: #c2410c;
   color-scheme: light;
 }
 .dark {
-  --c-bg: #0b1220;
-  --c-surface: #151e2e;
-  --c-surface2: #1e293b;
-  --c-border: #273449;
-  --c-text: #f1f5f9;
-  --c-text2: #cbd5e1;
-  --c-muted: #9ca3af;
-  --c-primary: #2563eb;
-  --c-primary-text: #93c5fd;
+  --c-bg: #121712;
+  --c-surface: #1b221c;
+  --c-surface2: #263027;
+  --c-border: #333d34;
+  --c-text: #eef0e6;
+  --c-text2: #c3cbbc;
+  --c-muted: #a3ac9c;
+  --c-primary: #4f7d59;
+  --c-primary-text: #a9cfa8;
+  --c-sel: #2e3d30;
+  --c-sage: #1f2a21;
+  --c-accent: #e9b949;
+  --c-accent-ink: #2b2100;
   --c-owed: #93c5fd;
   --c-owe: #fdba74;
   --c-owed-bg: #172554;
@@ -40,7 +49,12 @@
 }
 
 @theme inline {
-  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "DM Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Fraunces Variable", ui-serif, Georgia, "Times New Roman", serif;
+  --color-sel: var(--c-sel);
+  --color-sage: var(--c-sage);
+  --color-accent: var(--c-accent);
+  --color-accent-ink: var(--c-accent-ink);
   --color-bg: var(--c-bg);
   --color-surface: var(--c-surface);
   --color-surface2: var(--c-surface2);
@@ -86,6 +100,11 @@
   select {
     font-size: max(16px, 1em);
   }
+  h1,
+  h2 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
   :focus-visible {
     outline: 3px solid var(--c-primary);
     outline-offset: 2px;
@@ -98,8 +117,15 @@
 
 .card {
   background: var(--c-surface);
-  border-radius: 20px;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.06), 0 4px 16px rgb(15 23 42 / 0.06);
+  border-radius: 22px;
+  border: 1px solid var(--c-border);
+  box-shadow: 0 1px 2px rgb(31 42 31 / 0.05), 0 6px 18px rgb(31 42 31 / 0.05);
+}
+/* big money amounts use the display serif */
+.money {
+  font-family: var(--font-display);
+  font-variant-numeric: lining-nums tabular-nums;
+  letter-spacing: -0.01em;
 }
 .dark .card {
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);

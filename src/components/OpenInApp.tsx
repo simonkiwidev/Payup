@@ -60,7 +60,7 @@ export function InAppBrowserGate({ app, link, onContinue }: { app: string; link:
   const browser = ios ? 'Safari' : 'Chrome';
   return (
     <div className="px-4 pb-8">
-      <h2 className="pt-2 text-[26px] leading-tight font-extrabold">This opened inside {app}</h2>
+      <h2 className="pt-2 text-[26px] leading-tight font-bold">This opened inside {app}</h2>
       <p className="mt-2 text-[16px] text-ink2">
         {app} has its own browser that doesn't remember PayUp, so you could end up set up twice. Open the link in the PayUp app or in {browser} instead.
       </p>
