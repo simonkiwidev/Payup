@@ -228,9 +228,6 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
           </button>
         )}
 
-        {!existing && <ReceiptScanner currencyHints={[currency, g.currency, g.settleCurrency ?? '']} onResult={(r) => void onScan(r)} onError={(m) => toast(m, undefined, 'error')} />}
-        {scanNote && <p role="status" className="rounded-2xl border border-line p-3 text-[14px]">{scanNote}</p>}
-
         <div className="card space-y-3 p-4">
           <label className="block">
             <span className="mb-1 block text-[13px] font-semibold text-ink2">Description</span>
@@ -310,6 +307,9 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
           </>
           )}
         </div>
+
+        {!existing && <ReceiptScanner currencyHints={[currency, g.currency, g.settleCurrency ?? '']} onResult={(r) => void onScan(r)} onError={(m) => toast(m, undefined, 'error')} />}
+        {scanNote && <p role="status" className="rounded-2xl border border-line p-3 text-[14px]">{scanNote}</p>}
 
         <h2 className="pt-2 text-[18px] font-bold">Items</h2>
         <ul className="space-y-3">
