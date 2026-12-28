@@ -106,4 +106,38 @@ describe('receipt item lines', () => {
     const text = `BANGKOK NOODLE HOUSE\n123 Sukhumvit Soi 11\nTel 02 123 4567\n2 Pad Thai           360.00\n1 Tom Yum Goong       280.00\nService 10%          64.00\nTOTAL THB 704.00\nThank you 1.00`;
     expect(parseItems(text).map((i) => i.name)).toEqual(['2 Pad Thai', '1 Tom Yum Goong', 'Service 10%']);
   });
+  it('reads a real photographed receipt: wrapped names, two price columns, margin specks', async () => {
+    const { parseItems, parseReceipt } = await import('../lib/receiptParse');
+    // what the reader produced for a phone photo; the true total is 47.50, read as 47.60
+    const text = `TEST LEAF RESTAURANT
+Date: 25-10-2026 12:31:42 AM
+QT ITEM PRICE TOTAL
+Fad: 1x Garlic Naan ~~ 4.00 4.00
+iv  § 1x Panner Butter 10.00 10.00
+iF Masala |
+¥ £4 2x Kothu Prata 8.50 17.00 |
+5 Mutton |
+“ 1x Egg Prata 2.00 200 |
+3x Small Mineral 1.50 4.50
+Water
+1 2x Orreo 5.00
+“= Milkshake Ea 00 -
+B : 47.60 |
+oll Tena ing 47.60 9`;
+    expect(parseItems(text).map((i) => [i.name, i.amount])).toEqual([
+      ['1x Garlic Naan', '4.00'],
+      ['1x Panner Butter Masala', '10.00'],
+      ['2x Kothu Prata Mutton', '17.00'],
+      ['1x Egg Prata', '2.00'],
+      ['3x Small Mineral Water', '4.50'],
+      ['2x Orreo Milkshake', '10.00'],
+    ]);
+    expect(parseReceipt(text, { today: new Date('2026-12-28') }).total).toBe('47.50');
+  });
+  it('leaves a bill empty rather than filling it with a garbled reading', async () => {
+    const { reliableItems, receiptMisfit } = await import('../lib/receiptParse');
+    expect(reliableItems('Ung 5\nRA y ER 2\nNE 2 NG 2.00\nTR 3\nMag 5')).toEqual([]);
+    expect(reliableItems('Laksa 12.00\nSatay 8.00\nTOTAL 432.84')).toEqual([]);
+    expect(receiptMisfit('Laksa 12.00\nSatay 8.00\nTOTAL 20.00')).toBe(0);
+  });
 });

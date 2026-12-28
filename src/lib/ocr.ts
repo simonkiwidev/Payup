@@ -2,46 +2,112 @@
  * On-device receipt reading. Loads Tesseract (open-source OCR) only when someone scans,
  * from our own site, so the photo never leaves the device and nothing is paid for.
  */
+import type { PSM } from 'tesseract.js';
+import { receiptMisfit } from './receiptParse';
 
 export type OcrProgress = { stage: 'loading' | 'reading'; progress: number };
 
-/** Grey-scale, upscale small photos and stretch contrast: helps OCR on thermal receipts. */
-async function prepare(file: Blob): Promise<HTMLCanvasElement> {
+/**
+ * How far the text lines are from level, in degrees. Tries a range of angles and keeps the one
+ * where the dark pixels bunch most tightly into rows.
+ */
+function skewAngle(canvas: HTMLCanvasElement): number {
+  const k = 800 / Math.max(canvas.width, canvas.height);
+  const c = document.createElement('canvas');
+  c.width = Math.round(canvas.width * k);
+  c.height = Math.round(canvas.height * k);
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(canvas, 0, 0, c.width, c.height);
+  const px = ctx.getImageData(0, 0, c.width, c.height).data;
+  const dark: number[] = [];
+  // the middle of the photo is where the receipt is; edges are table, fingers, menus
+  for (let y = Math.round(c.height * 0.15); y < c.height * 0.85; y++) {
+    for (let x = Math.round(c.width * 0.15); x < c.width * 0.85; x++) if (px[(y * c.width + x) * 4] < 180) dark.push(x, y);
+  }
+  let best = 0;
+  let bestScore = 0;
+  const rows = new Float64Array(c.height + c.width);
+  for (let deg = -25; deg <= 25; deg += 0.5) {
+    const t = Math.tan((deg * Math.PI) / 180);
+    rows.fill(0);
+    for (let i = 0; i < dark.length; i += 2) rows[Math.round(dark[i + 1] - dark[i] * t + c.width / 2)]++;
+    let score = 0;
+    for (const n of rows) score += n * n;
+    if (score > bestScore) {
+      bestScore = score;
+      best = deg;
+    }
+  }
+  return best;
+}
+
+/** Turn the photo so the text lines are level. */
+function level(canvas: HTMLCanvasElement, deg: number): HTMLCanvasElement {
+  if (Math.abs(deg) < 1.5) return canvas;
+  const c = document.createElement('canvas');
+  c.width = canvas.width;
+  c.height = canvas.height;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.translate(c.width / 2, c.height / 2);
+  ctx.rotate((-deg * Math.PI) / 180);
+  ctx.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
+  return c;
+}
+
+/**
+ * Grey-scale, resize so small print is big enough, then even out the lighting: each pixel is
+ * compared with the average around it, which removes shadows, creases and dark backgrounds.
+ * This matters far more for phone photos than anything else.
+ */
+async function prepare(file: Blob): Promise<{ grey: HTMLCanvasElement; flat: HTMLCanvasElement }> {
   const img = await createImageBitmap(file, { imageOrientation: 'from-image' } as ImageBitmapOptions);
-  const long = Math.max(img.width, img.height);
-  const scale = long > 2200 ? 2200 / long : long < 1400 ? 1400 / long : 1;
+  const scale = 2200 / Math.max(img.width, img.height);
   const w = Math.round(img.width * scale);
   const h = Math.round(img.height * scale);
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, 0, 0, w, h);
   const data = ctx.getImageData(0, 0, w, h);
   const px = data.data;
-  // luminance histogram → stretch the 2nd..98th percentile to full range
-  const hist = new Uint32Array(256);
-  for (let i = 0; i < px.length; i += 4) {
-    const y = (px[i] * 299 + px[i + 1] * 587 + px[i + 2] * 114) / 1000;
-    px[i] = y;
-    hist[y | 0]++;
+  const plain = document.createElement('canvas');
+  plain.width = w;
+  plain.height = h;
+  plain.getContext('2d')!.drawImage(c, 0, 0);
+  const grey = new Uint8Array(w * h);
+  for (let i = 0; i < grey.length; i++) grey[i] = (px[i * 4] * 299 + px[i * 4 + 1] * 587 + px[i * 4 + 2] * 114) / 1000;
+  // summed-area table, so the local average around any pixel is cheap
+  const sums = new Float64Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let row = 0;
+    for (let x = 0; x < w; x++) {
+      row += grey[y * w + x];
+      sums[(y + 1) * (w + 1) + x + 1] = sums[y * (w + 1) + x + 1] + row;
+    }
   }
-  const total = w * h;
-  let lo = 0;
-  let hi = 255;
-  for (let acc = 0; lo < 255 && (acc += hist[lo]) < total * 0.02; lo++);
-  for (let acc = 0; hi > 0 && (acc += hist[hi]) < total * 0.02; hi--);
-  const range = Math.max(1, hi - lo);
-  for (let i = 0; i < px.length; i += 4) {
-    const v = Math.max(0, Math.min(255, ((px[i] - lo) * 255) / range));
-    px[i] = px[i + 1] = px[i + 2] = v;
+  const r = 30;
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - r);
+    const y1 = Math.min(h, y + r + 1);
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - r);
+      const x1 = Math.min(w, x + r + 1);
+      const mean = (sums[y1 * (w + 1) + x1] - sums[y0 * (w + 1) + x1] - sums[y1 * (w + 1) + x0] + sums[y0 * (w + 1) + x0]) / ((x1 - x0) * (y1 - y0));
+      const i = y * w + x;
+      px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = Math.min(255, (grey[i] / (mean + 1)) * 235);
+    }
   }
   ctx.putImageData(data, 0, 0);
-  return c;
+  const deg = skewAngle(c);
+  return { flat: level(c, deg), grey: level(plain, deg) };
 }
 
 export async function readReceiptImage(file: Blob, onProgress?: (p: OcrProgress) => void): Promise<string> {
-  const [{ createWorker }, canvas] = await Promise.all([import('tesseract.js'), prepare(file)]);
+  const [{ createWorker }, photo] = await Promise.all([import('tesseract.js'), prepare(file)]);
   const base = new URL('/tesseract/', window.location.origin).href;
   onProgress?.({ stage: 'loading', progress: 0 });
   const worker = await createWorker('eng', 1, {
@@ -54,8 +120,21 @@ export async function readReceiptImage(file: Blob, onProgress?: (p: OcrProgress)
     },
   });
   try {
-    const { data } = await worker.recognize(canvas);
-    return data.text;
+    // try again another way while the items don't add up to the total, and keep the best reading
+    const attempts = [
+      { image: photo.flat, mode: '3' },
+      { image: photo.grey, mode: '6' },
+      { image: photo.flat, mode: '4' },
+    ];
+    let best = { text: '', misfit: Infinity };
+    for (const { image, mode } of attempts) {
+      await worker.setParameters({ tessedit_pageseg_mode: mode as PSM });
+      const { data } = await worker.recognize(image);
+      const misfit = receiptMisfit(data.text);
+      if (misfit < best.misfit) best = { text: data.text, misfit };
+      if (misfit === 0) break;
+    }
+    return best.text;
   } finally {
     void worker.terminate();
   }

@@ -20,6 +20,7 @@ export function Dropdown({
   placeholder = 'Choose…',
   trigger,
   className,
+  compact,
 }: {
   value?: string;
   options: DropdownOption[];
@@ -30,6 +31,8 @@ export function Dropdown({
   /** custom trigger content (defaults to the selected label) */
   trigger?: ReactNode;
   className?: string;
+  /** a small pill; the list opens right-aligned under it */
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -121,10 +124,10 @@ export function Dropdown({
         aria-controls={id}
         aria-label={label}
         onClick={() => (open ? setOpen(false) : openList())}
-        className="flex min-h-12 w-full items-center gap-2 rounded-2xl border border-line bg-surface px-4 text-left font-semibold"
+        className={cx('flex items-center border border-line bg-surface text-left font-semibold', compact ? 'min-h-11 gap-1 rounded-full pr-2 pl-3 text-[14px]' : 'min-h-12 w-full gap-2 rounded-2xl px-4')}
       >
         <span className="min-w-0 flex-1 truncate">{trigger ?? selected?.label ?? <span className="font-normal text-ink2">{placeholder}</span>}</span>
-        <ChevronDown size={20} aria-hidden className={cx('shrink-0 text-ink2 transition-transform', open && 'rotate-180')} />
+        <ChevronDown size={compact ? 16 : 20} aria-hidden className={cx('shrink-0 text-ink2 transition-transform', open && 'rotate-180')} />
       </button>
       {open && (
         <ul
@@ -135,7 +138,8 @@ export function Dropdown({
           aria-label={label}
           aria-activedescendant={`${id}-${active}`}
           className={cx(
-            'anim-fade relative z-10 mt-1 max-h-72 overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-1 shadow-xl outline-none',
+            compact ? 'absolute right-0 w-64' : 'relative',
+            'anim-fade z-10 mt-1 max-h-72 overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-1 shadow-xl outline-none',
           )}
         >
           {options.map((o, i) => (

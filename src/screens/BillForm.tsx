@@ -17,7 +17,7 @@ import { randomId } from '../lib/id';
 import { computeItemised, ITEM_MODES, itemList, normaliseItemised } from '../lib/itemised';
 import { convertMinor, currencySymbol, formatMoney, formatRate, parseMoney, toDecimalString } from '../lib/money';
 import { compressImage } from '../lib/receipt';
-import { parseItems } from '../lib/receiptParse';
+import { reliableItems } from '../lib/receiptParse';
 import type { BillItem, Expense, ItemMode, Itemised, Member } from '../lib/types';
 import NotFound from './NotFound';
 
@@ -103,6 +103,9 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
     };
   }, [currency, gc, existing]);
 
+  const modePicker = (r: (typeof rows)[number], idx: number) => (
+    <Dropdown compact label={`How item ${idx + 1} is split: ${ITEM_MODES.find((m) => m.id === r.mode)!.label}. Change`} value={r.mode} options={modeOptions} onChange={(v) => update(r.id, { mode: v as ItemMode, claims: {} })} />
+  );
   const nameOf = (id: string) => (id === me ? 'You' : (members.find((m) => m.id === id)?.name ?? '?'));
   const update = (id: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   const addRow = (r?: Partial<Row>) => setRows((rs) => [...rs, { id: randomId(8), name: '', amount: '', mode: 'equal', claims: {}, ...r }]);
@@ -142,12 +145,12 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
     if (cur !== currency) setCurrency(cur);
     if (guess.date) setDate(guess.date);
     if (guess.merchant && !description.trim()) setDescription(guess.merchant);
-    const found = parseItems(text);
+    const found = reliableItems(text);
     const toAdd = found.map((f) => ({ id: randomId(8), name: f.name, amount: f.amount, mode: f.mode as ItemMode, claims: {} }));
     setRows((rs) => [...rs.filter((r) => r.name.trim() || r.amount.trim()), ...toAdd]);
     const tot = guess.total ? parseMoney(guess.total, cur) : null;
-    setReceiptTotal(tot);
-    setScanNote(found.length ? `Read ${found.length} line${found.length === 1 ? '' : 's'} from the receipt. Check names and amounts, then tick who had what (or leave it for them).` : "Couldn't pick out the item lines. Add them below.");
+    setReceiptTotal(found.length ? tot : null);
+    setScanNote(found.length ? `Read ${found.length} line${found.length === 1 ? '' : 's'} from the receipt. Check names and amounts, then tick who had what (or leave it for them).` : "Couldn't read the items on this one. Take the photo straight on, with the receipt flat and filling the screen, or type them in below.");
     if (file) {
       try {
         setReceipt(await compressImage(file));
@@ -317,9 +320,9 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
             const per = result.perItem[r.id];
             return (
               <li key={r.id} className="card space-y-3 p-4">
+                <input className={cx(inputCls, 'text-[17px] font-semibold')} aria-label={`Item ${idx + 1} name`} placeholder="Item" value={r.name} maxLength={60} onChange={(e) => update(r.id, { name: e.target.value })} />
                 <div className="flex items-center gap-2">
-                  <input className={cx(inputCls, 'min-w-0 flex-1')} aria-label={`Item ${idx + 1} name`} placeholder="Item" value={r.name} maxLength={60} onChange={(e) => update(r.id, { name: e.target.value })} />
-                  <div className="flex w-32 shrink-0 items-center rounded-2xl border border-line bg-surface px-3 focus-within:border-primary">
+                  <div className="flex min-w-0 flex-1 items-center rounded-2xl border border-line bg-surface px-3 focus-within:border-primary">
                     <span className="text-ink2" aria-hidden>{sym}</span>
                     <input className="min-w-0 flex-1 bg-transparent py-3 pl-1 text-right font-semibold outline-none tabular" inputMode="decimal" aria-label={`Item ${idx + 1} amount`} placeholder="0.00" value={r.amount} onChange={(e) => update(r.id, { amount: e.target.value.replace(/[^\d.,-]/g, '') })} />
                   </div>
@@ -327,11 +330,13 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
                     <Trash2 size={18} aria-hidden />
                   </button>
                 </div>
-                <Dropdown label={`How item ${idx + 1} is split: ${ITEM_MODES.find((m) => m.id === r.mode)!.label}. Change`} value={r.mode} options={modeOptions} onChange={(v) => update(r.id, { mode: v as ItemMode, claims: {} })} />
                 {r.mode === 'bill' ? (
-                  <p className="text-[14px] text-ink2">Shared in proportion to what each person had. Use a minus sign for a discount.</p>
+                  <>
+                    <p className="text-[14px] text-ink2">Shared in proportion to what each person had. Use a minus sign for a discount.</p>
+                    <div className="flex justify-end">{modePicker(r, idx)}</div>
+                  </>
                 ) : (
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {people.map((pid) => {
                       const on = Boolean(r.claims[pid]);
                       const m = members.find((x) => x.id === pid);
@@ -340,7 +345,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
                           <button
                             type="button"
                             aria-pressed={on}
-                            aria-label={`${nameOf(pid)} had ${r.name || `item ${idx + 1}`}`}
+                            aria-label={`${pid === me ? 'Mine: you' : nameOf(pid)} had ${r.name || `item ${idx + 1}`}`}
                             onClick={() => {
                               const c = { ...r.claims };
                               if (on) delete c[pid];
@@ -350,7 +355,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
                             className="inline-flex min-h-11 items-center gap-2 py-1 pr-2 pl-1"
                           >
                             <Avatar member={m} size={28} />
-                            {nameOf(pid)}
+                            {pid === me ? 'Mine' : nameOf(pid)}
                             {on && <Check size={14} aria-hidden />}
                           </button>
                           {on && r.mode !== 'equal' && (
@@ -366,6 +371,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
                         </span>
                       );
                     })}
+                    <div className="ml-auto">{modePicker(r, idx)}</div>
                   </div>
                 )}
                 {per && per.unclaimed !== 0 && r.mode !== 'bill' && <p className="text-[13px] font-semibold text-ink2">Not claimed yet: {formatMoney(per.unclaimed, currency)}</p>}

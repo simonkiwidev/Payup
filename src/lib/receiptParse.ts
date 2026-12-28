@@ -78,6 +78,7 @@ function findTotal(lines: string[]): Pick<ReceiptGuess, 'total' | 'totalFrom'> &
   let best: { prio: number; num: number; value: string; idx: number } | null = null;
   lines.forEach((raw, i) => {
     const line = raw.toLowerCase();
+    if (/\b(item|price|qty|qt|description)\b/.test(line) && !amountsIn(raw).length) return;
     if (NOT_TOTAL.test(line) && !/incl|inclusive|grand|nett?\s*t[o0]t/.test(line)) return;
     const hit = TOTAL_WORDS.find(([re]) => re.test(line));
     if (!hit) return;
@@ -198,6 +199,10 @@ export function parseReceipt(text: string, opts: { today?: Date; currencyHints?:
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const { line: _line, ...total } = findTotal(lines);
   void _line;
+  // if the items add up to the total apart from one look-alike digit (47.50 read as 47.60), trust the items
+  const items = parseItems(text);
+  const sum = items.reduce((a, i) => a + Math.round(Number(i.amount) * 100), 0);
+  if (total.total && items.length >= 3 && misread(sum, Math.round(Number(total.total) * 100))) total.total = (sum / 100).toFixed(2);
   return {
     ...total,
     date: findDate(text, opts.today),
@@ -218,31 +223,112 @@ const BILL_LINE = /\b(gst|vat|tax|service|svc|serv\.?\s*ch\w*|tips?|gratuity|dis
 const DISCOUNT_LINE = /\b(discount|disc|promo|voucher|less)\b|ส่วนลด/i;
 const SKIP_ITEM = /sub\s*-?\s*t[o0]t|t[o0]t[a4][l1i]|amount\s*due|balance|\b(cash|change|tender|tendered|card|visa|master|amex|nets|paynow|qr|points?|qty|items?\s*sold|incl|inclusive)\b|เงินทอน|เงินสด|รวม|ยอด/i;
 
+/** True if two amounts (in cents) differ in exactly one digit that OCR often confuses. */
+function misread(a: number, b: number): boolean {
+  const x = String(a);
+  const y = String(b);
+  if (a === b || x.length !== y.length) return false;
+  const diff = [...x].flatMap((ch, i) => (ch === y[i] ? [] : [ch + y[i]]));
+  return diff.length === 1 && ['56', '65', '38', '83', '08', '80', '17', '71', '68', '86'].includes(diff[0]);
+}
+
+/** "2x Kothu Prata", possibly after specks the reader picked up in the margin */
+const QTY = /(?:^|\s)(\d{1,2})\s?[x×]\s+(?=\p{L})|(?:^|\s)(\d{1,2})\s+(?=\p{L}.*\s\d+[.,]\d{2}\s+\d+[.,]\d{2}\W*$)/iu;
+/** prices left on the end of a name by a misread column, e.g. "Naan 400" */
+const STRAY_PRICE = /(\s+(\d+[.,]\d+|\d{3,}))+$/;
+
+/** The rest of a long item name that wrapped onto the next line, e.g. "Masala". */
+function wrappedName(line: string | undefined): string {
+  if (!line || amountsIn(line).some((a) => a.hasCents) || SKIP_ITEM.test(line) || BILL_LINE.test(line)) return '';
+  const words = line.split(/\s+/).filter((w) => /^\p{L}{3,}$/u.test(w));
+  return words.length <= 3 ? words.join(' ') : '';
+}
+
+interface Candidate {
+  numbered: boolean;
+  name: string;
+  cents: number;
+  value: string;
+  hasCents: boolean;
+  qty: number;
+  /** only one price on the line, so it may be the price of one rather than of all */
+  onePrice: boolean;
+  bill: boolean;
+  discount: boolean;
+}
+
 /**
  * The individual lines on a receipt (dishes, drinks, tax, service charge…), for an itemised bill.
  * Reads lines that end in an amount, above the total, skipping totals, payments and contact details.
  */
 export function parseItems(text: string): ReceiptItem[] {
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const { line: totalLine } = findTotal(lines);
+  const lines = text.split(/\r?\n/).map((l) => l.replace(/[|]/g, ' ').trim()).filter(Boolean);
+  const { line: totalLine, total } = findTotal(lines);
   const upTo = totalLine ?? lines.length;
-  const candidates: { name: string; amt: { value: string; hasCents: boolean }; bill: boolean; discount: boolean }[] = [];
+  let candidates: Candidate[] = [];
   for (let i = 0; i < upTo; i++) {
-    const raw = lines[i];
+    let raw = lines[i];
     if (SKIP_ITEM.test(raw) || NOT_FALLBACK.test(raw.toLowerCase())) continue;
+    const q = QTY.exec(raw);
+    if (q) raw = raw.slice(q.index).trim();
     const amts = amountsIn(raw);
     if (!amts.length) continue;
-    const amt = amts[amts.length - 1];
-    // the name is whatever comes before the last number on the line
-    let name = raw.slice(0, amt.start);
-    name = name.replace(/[-–]\s*$/, '').replace(/(?:s\$|nz\$|a\$|us\$|hk\$|\$|฿|€|£|thb|sgd|nzd|aud|usd|rm|rp)\s*$/i, '').replace(/[@x×*:.\s]+$/i, '').replace(/\s+/g, ' ').trim();
+    const last = amts[amts.length - 1];
+    const prev = amts.length > 1 ? amts[amts.length - 2] : undefined;
+    const qty = q ? Number(q[1] ?? q[2]) : 1;
+    // "… 1.50  4.50": price of one, then the line total
+    const unit = q && prev?.hasCents && /^[^\p{L}]*$/u.test(raw.slice(prev.start, last.start)) ? prev : undefined;
+    let value = last.value;
+    let hasCents = last.hasCents;
+    if (unit && !last.hasCents) {
+      // the line total lost its decimal point ("200" for 2.00): work it out from the price of one
+      value = (unit.num * qty).toFixed(2);
+      hasCents = true;
+    }
+    let name = raw.slice(0, (unit ?? last).start);
+    name = name.replace(/[-–]\s*$/, '').replace(/(?:s\$|nz\$|a\$|us\$|hk\$|\$|฿|€|£|thb|sgd|nzd|aud|usd|rm|rp)\s*$/i, '').replace(/[@x×*:.~\s]+$/i, '').replace(/\s+/g, ' ').trim();
+    if (q) name = name.replace(STRAY_PRICE, '');
     if ((name.match(/\p{L}/gu) ?? []).length < 2) continue;
-    candidates.push({ name: name.slice(0, 60), amt, bill: BILL_LINE.test(raw), discount: DISCOUNT_LINE.test(raw) });
+    if (q) {
+      const more = wrappedName(lines[i + 1]);
+      if (more) name = `${name} ${more}`;
+    }
+    candidates.push({ numbered: Boolean(q), name: name.slice(0, 60), value, cents: Math.round(Number(value) * 100), hasCents, qty, onePrice: Boolean(q) && !unit, bill: BILL_LINE.test(raw), discount: DISCOUNT_LINE.test(raw) });
   }
+  // on receipts that number every dish ("1x …"), other lines are totals and noise
+  if (candidates.filter((c) => c.numbered).length >= Math.max(2, candidates.length / 2)) candidates = candidates.filter((c) => c.numbered || c.bill);
   // receipts in currencies without cents (yen, rupiah…) have no decimals anywhere
-  const withCents = candidates.filter((c) => c.amt.hasCents).length;
+  const withCents = candidates.filter((c) => c.hasCents).length;
   const needCents = withCents >= candidates.length / 2;
-  return candidates
-    .filter((c) => !needCents || c.amt.hasCents)
-    .map((c) => ({ name: c.name, amount: c.discount && !c.amt.value.startsWith('-') ? `-${c.amt.value}` : c.amt.value, mode: c.bill ? 'bill' : 'equal' }));
+  candidates = candidates.filter((c) => !needCents || c.hasCents);
+  // "2x Milkshake 5.00" where only the price of one was readable: use the total to tell
+  const want = total ? Math.round(Number(total) * 100) : 0;
+  const sum = candidates.reduce((a, c) => a + (c.discount ? -c.cents : c.cents), 0);
+  if (want && sum < want) {
+    const short = candidates.find((c) => c.onePrice && c.qty > 1 && (sum + (c.qty - 1) * c.cents === want || misread(sum + (c.qty - 1) * c.cents, want)));
+    if (short) short.value = ((short.cents * short.qty) / 100).toFixed(2);
+  }
+  return candidates.map((c) => ({ name: c.name, amount: c.discount && !c.value.startsWith('-') ? `-${c.value}` : c.value, mode: c.bill ? 'bill' : 'equal' }));
+}
+
+/**
+ * How well a reading hangs together: 0 means the item lines add up to the total exactly.
+ * Used to choose between attempts, and to avoid filling a bill with nonsense.
+ */
+export function receiptMisfit(text: string): number {
+  const items = parseItems(text);
+  if (!items.length) return 3;
+  const total = Number(parseReceipt(text).total ?? 0);
+  if (!total) return 2;
+  const sum = items.reduce((a, i) => a + Number(i.amount), 0);
+  return Math.round(Math.abs(sum - total) * 100) / 100 / total;
+}
+
+/** The item lines, or none if the reading is too garbled to be worth correcting by hand. */
+export function reliableItems(text: string): ReceiptItem[] {
+  const items = parseItems(text);
+  // a few lines missing or wrong is fine; wildly different sums mean the reader was guessing
+  if (parseReceipt(text).total) return receiptMisfit(text) <= 0.25 ? items : [];
+  const plausible = items.filter((i) => /\p{L}{3}/u.test(i.name) && /[.,]\d{2}$/.test(i.amount));
+  return plausible.length >= items.length * 0.75 ? plausible : [];
 }
