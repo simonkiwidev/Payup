@@ -1,5 +1,5 @@
-import { ClipboardPaste, Loader2, ScanLine } from 'lucide-react';
-import { useState } from 'react';
+import { Camera, ClipboardPaste, ImageUp, Loader2 } from 'lucide-react';
+import { useState, type ChangeEvent } from 'react';
 import { readReceiptImage, type OcrProgress } from '../lib/ocr';
 import { parseReceipt, type ReceiptGuess } from '../lib/receiptParse';
 import { Button, Modal, inputCls } from './ui';
@@ -10,7 +10,7 @@ export interface ScanResult {
   file?: File;
 }
 
-/** "Scan receipt" + "Paste receipt text": reads a receipt on this device and hands back what it found. */
+/** Scan a receipt (camera or upload) or paste its text: reads a receipt on this device and hands back what it found. */
 export function ReceiptScanner({ currencyHints, onResult, onError }: { currencyHints: string[]; onResult: (r: ScanResult) => void; onError: (msg: string) => void }) {
   const [progress, setProgress] = useState<OcrProgress | null>(null);
   const [pasting, setPasting] = useState(false);
@@ -30,6 +30,11 @@ export function ReceiptScanner({ currencyHints, onResult, onError }: { currencyH
     }
   };
 
+  const pickPhoto = (e: ChangeEvent<HTMLInputElement>) => {
+    void scan(e.target.files?.[0]);
+    e.target.value = '';
+  };
+
   const busy = progress !== null;
   const pct = Math.round((progress?.progress ?? 0) * 100);
 
@@ -42,11 +47,17 @@ export function ReceiptScanner({ currencyHints, onResult, onError }: { currencyH
         </p>
       ) : (
         <div className="flex flex-wrap gap-2">
+          <p className="w-full text-[14px] font-semibold">Scan receipt</p>
+          {/* capture opens the camera straight away; without it, phones show the photo library */}
           <label className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-4 font-semibold text-white focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2">
-            <ScanLine size={18} aria-hidden /> Scan receipt
-            <input type="file" accept="image/*" className="sr-only" aria-label="Scan receipt: take or choose a photo" onChange={(e) => { void scan(e.target.files?.[0]); e.target.value = ''; }} />
+            <Camera size={18} aria-hidden /> Camera
+            <input type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Scan receipt with the camera" onChange={pickPhoto} />
           </label>
-          <button type="button" onClick={() => setPasting(true)} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-surface px-4 font-semibold ring-1 ring-line">
+          <label className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-surface px-4 font-semibold ring-1 ring-line focus-within:ring-2 focus-within:ring-primary">
+            <ImageUp size={18} aria-hidden /> Upload
+            <input type="file" accept="image/*" className="sr-only" aria-label="Upload a receipt photo" onChange={pickPhoto} />
+          </label>
+          <button type="button" onClick={() => setPasting(true)} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-4 font-semibold text-primary-text">
             <ClipboardPaste size={18} aria-hidden /> Paste text
           </button>
         </div>
