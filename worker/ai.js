@@ -82,16 +82,19 @@ export async function readReceipt(request, env, getKeys = googleKeys) {
     },
   ];
   let limit = false;
+  let detail = '';
   for (const model of MODELS) {
     try {
       const out = await env.AI.run(model, { messages, max_tokens: 3000, temperature: 0, chat_template_kwargs: { enable_thinking: false } });
       const data = parseAnswer(out);
       if (data) return reply(200, data);
+      detail = 'no items in the answer';
     } catch (e) {
       console.error(model, String(e));
+      detail = String(e).slice(0, 120);
       // 4006: the free daily allowance is used up
       if (/4006|neurons|daily/i.test(String(e))) limit = true;
     }
   }
-  return reply(limit ? 429 : 502, { error: limit ? 'allowance' : 'unreadable' });
+  return reply(limit ? 429 : 502, { error: limit ? 'allowance' : 'unreadable', detail });
 }

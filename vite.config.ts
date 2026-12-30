@@ -1,5 +1,6 @@
 /// <reference types="vitest/config" />
 import { defineConfig, loadEnv } from 'vite';
+import project from './firebase-project.json' with { type: 'json' };
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -18,7 +19,7 @@ export default defineConfig(({ mode }) => ({
     {
       name: 'firebase-project',
       generateBundle() {
-        this.emitFile({ type: 'asset', fileName: 'firebase-project.json', source: JSON.stringify({ projectId: loadEnv(mode, process.cwd(), 'VITE_').VITE_FIREBASE_PROJECT_ID ?? '' }) });
+        this.emitFile({ type: 'asset', fileName: 'firebase-project.json', source: JSON.stringify({ projectId: loadEnv(mode, process.cwd(), 'VITE_').VITE_FIREBASE_PROJECT_ID || project.projectId }) });
       },
     },
     react(),

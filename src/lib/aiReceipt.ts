@@ -64,7 +64,14 @@ export async function aiReadReceipt(file: Blob): Promise<AiReading> {
     const { error } = await res.json().catch(() => ({ error: '' }));
     throw new Error(error === 'allowance' ? "Today's free AI readings are used up. Try tomorrow, or type it in." : 'Too many tries. Wait a minute and try again.');
   }
-  const out = res?.ok ? fromAi(await res.json().catch(() => null)) : null;
-  if (!out?.items.length && !out?.guess.total) throw new Error("AI couldn't read it either. Try a clearer photo, or type it in.");
+  if (!res) throw new Error("Couldn't reach AI reading. Check your internet and try again.");
+  if (!res.ok) {
+    const { error, detail } = await res.json().catch(() => ({ error: '', detail: '' }));
+    if (res.status === 401) throw new Error("AI reading couldn't check who you are. Close and reopen PayUp, then try again. (401)");
+    if (error !== 'unreadable') throw new Error(`AI reading isn't working right now. (${res.status})`);
+    throw new Error(`AI couldn't read it. (${res.status}${detail ? `: ${detail}` : ''})`);
+  }
+  const out = fromAi(await res.json().catch(() => null));
+  if (!out.items.length && !out.guess.total) throw new Error("AI couldn't read it either. Try a clearer photo, or type it in.");
   return out;
 }

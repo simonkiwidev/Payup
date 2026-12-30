@@ -287,7 +287,7 @@ export function parseItems(text: string): ReceiptItem[] {
     }
     let name = raw.slice(0, (unit ?? last).start);
     name = name.replace(/[-–]\s*$/, '').replace(/(?:s\$|nz\$|a\$|us\$|hk\$|\$|฿|€|£|thb|sgd|nzd|aud|usd|rm|rp)\s*$/i, '').replace(/[@x×*:.~\s]+$/i, '').replace(/\s+/g, ' ').trim();
-    if (q) name = name.replace(STRAY_PRICE, '');
+    if (q) name = name.replace(STRAY_PRICE, '').replace(/^(\d{1,2})\s+/, '$1x ');
     if ((name.match(/\p{L}/gu) ?? []).length < 2) continue;
     if (q) {
       const more = wrappedName(lines[i + 1]);

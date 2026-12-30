@@ -140,4 +140,8 @@ oll Tena ing 47.60 9`;
     expect(reliableItems('Laksa 12.00\nSatay 8.00\nTOTAL 432.84')).toEqual([]);
     expect(receiptMisfit('Laksa 12.00\nSatay 8.00\nTOTAL 20.00')).toBe(0);
   });
+  it('shows the quantity the same way when the "x" was not read', async () => {
+    const { parseItems } = await import('../lib/receiptParse');
+    expect(parseItems('1x Egg Prata 2.00 2.00\n2 Orreo Milkshake 5.00 10.00\nTOTAL 12.00').map((i) => i.name)).toEqual(['1x Egg Prata', '2x Orreo Milkshake']);
+  });
 });

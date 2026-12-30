@@ -20,29 +20,18 @@ function set(key: string, v: string | null) {
 
 import type { PaymentDetail } from './types';
 
-const REGION_CURRENCY: Record<string, string> = {
-  NZ: 'NZD', AU: 'AUD', SG: 'SGD', GB: 'GBP', US: 'USD', CA: 'CAD', MY: 'MYR', TH: 'THB', ID: 'IDR', PH: 'PHP', VN: 'VND', JP: 'JPY', KR: 'KRW',
-  CN: 'CNY', HK: 'HKD', TW: 'TWD', IN: 'INR', CH: 'CHF', SE: 'SEK', NO: 'NOK', DK: 'DKK', ZA: 'ZAR', AE: 'AED', IE: 'EUR', DE: 'EUR', FR: 'EUR',
-  NL: 'EUR', ES: 'EUR', IT: 'EUR', PT: 'EUR', AT: 'EUR', BE: 'EUR', FI: 'EUR', GR: 'EUR',
-};
-
-/** A first guess at the user's currency from the phone's region (en-NZ → NZD). */
-function localCurrency(): string {
-  try {
-    const region = new Intl.Locale(navigator.language).maximize().region ?? '';
-    return REGION_CURRENCY[region] ?? 'SGD';
-  } catch {
-    return 'SGD';
-  }
-}
-
 export type Theme = 'system' | 'light' | 'dark';
 
 export const prefs = {
   getName: () => get('name') ?? '',
   setName: (v: string) => set('name', v.trim()),
-  getDefaultCurrency: () => get('defaultCurrency') ?? localCurrency(),
-  setDefaultCurrency: (v: string) => set('defaultCurrency', v),
+  // SGD unless the person picks another. An older version saved a guess from the phone's
+  // language (often USD) under 'defaultCurrency', so a saved USD there is ignored.
+  getDefaultCurrency: () => {
+    const old = get('defaultCurrency');
+    return get('myCurrency') ?? (old && old !== 'USD' ? old : 'SGD');
+  },
+  setDefaultCurrency: (v: string) => set('myCurrency', v),
   getLastCurrency: (groupId: string) => get('lastCurrency.' + groupId),
   setLastCurrency: (groupId: string, v: string) => set('lastCurrency.' + groupId, v),
   getTheme: (): Theme => (get('theme') as Theme) ?? 'system',

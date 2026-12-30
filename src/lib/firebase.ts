@@ -8,6 +8,8 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 
+import project from '../../firebase-project.json';
+
 const env = import.meta.env;
 
 // PayUp's Firebase web config. These values are public by design (every browser downloads
@@ -16,7 +18,7 @@ const env = import.meta.env;
 const DEFAULTS = {
   apiKey: 'AIzaSyDNSRbHToHBSJL4cyMwFXrBqgsxMoBUTUc',
   authDomain: 'payup-96c04.firebaseapp.com',
-  projectId: 'payup-96c04',
+  projectId: project.projectId,
   storageBucket: 'payup-96c04.firebasestorage.app',
   messagingSenderId: '1047840204548',
   appId: '1:1047840204548:web:bd211d26ae5e8654e49251',
