@@ -445,5 +445,29 @@ await pd.locator('input[type=password]').fill('wrongpass');
 await pd.getByRole('dialog').getByRole('button', { name: 'Sign in' }).click();
 await pd.getByText('Wrong email or password.').waitFor();
 
+step('AI reading is a second try after a scan, and replaces the scanned lines');
+const ctxAi = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-SG', serviceWorkers: 'block' });
+const pAi = await ctxAi.newPage();
+let sent;
+await pAi.route('**/api/read-receipt', (route) => {
+  sent = route.request().headers().authorization;
+  route.fulfill({ json: { merchant: 'Osteria', total: 36, items: [{ qty: 2, name: 'Porchetta', amount: 24, kind: 'item' }, { qty: 1, name: 'Peroni', amount: 12, kind: 'item' }] } });
+});
+await pAi.goto(BASE + '/');
+await pAi.getByLabel('Your name').fill('Ana');
+await pAi.getByRole('button', { name: 'Continue' }).click();
+await pAi.getByRole('button', { name: 'Skip for now' }).click();
+await pAi.getByRole('link', { name: /Split a bill/ }).click();
+assert.equal(await pAi.getByRole('button', { name: /Try AI reading/ }).count(), 0);
+await pAi.getByLabel('Upload a receipt photo').setInputFiles(new URL('./fixtures/receipt-photo.jpg', import.meta.url).pathname);
+await pAi.getByText(/Read 6 lines/).waitFor({ timeout: 90000 });
+await pAi.getByRole('button', { name: /Try AI reading/ }).click();
+await pAi.getByText(/Read 2 lines/).waitFor();
+assert.equal(await pAi.getByLabel(/^Item \d+ name$/).count(), 2);
+assert.equal(await pAi.getByLabel('Item 1 name').inputValue(), '2x Porchetta');
+assert.match(sent, /^Bearer .+\..+/);
+await shot(pAi, '15-ai-reading');
+await ctxAi.close();
+
 console.log('\nALL E2E STEPS PASSED');
 await browser.close();

@@ -140,14 +140,18 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
   if (people.length === 0) errors.push('Pick who was on the bill');
   if (!rateOk) errors.push('Enter the exchange rate');
 
-  const onScan = async ({ guess, text, file }: ScanResult) => {
+  // lines from the last scan, so reading the same receipt again replaces them
+  const scanned = useRef<string[]>([]);
+  const onScan = async ({ guess, text, file, items }: ScanResult) => {
     const cur = guess.currency && allCurrencies().includes(guess.currency) ? guess.currency : currency;
     if (cur !== currency) setCurrency(cur);
     if (guess.date) setDate(guess.date);
     if (guess.merchant && !description.trim()) setDescription(guess.merchant);
-    const found = reliableItems(text);
+    const found = items ?? reliableItems(text);
     const toAdd = found.map((f) => ({ id: randomId(8), name: f.name, amount: f.amount, mode: f.mode as ItemMode, claims: {} }));
-    setRows((rs) => [...rs.filter((r) => r.name.trim() || r.amount.trim()), ...toAdd]);
+    const old = new Set(scanned.current);
+    scanned.current = toAdd.map((r) => r.id);
+    setRows((rs) => [...rs.filter((r) => !old.has(r.id) && (r.name.trim() || r.amount.trim())), ...toAdd]);
     const tot = guess.total ? parseMoney(guess.total, cur) : null;
     setReceiptTotal(found.length ? tot : null);
     setScanNote(found.length ? `Read ${found.length} line${found.length === 1 ? '' : 's'} from the receipt. Check names and amounts, then tick who had what (or leave it for them).` : "Couldn't read the items on this one. Take the photo straight on, with the receipt flat and filling the screen, or type them in below.");

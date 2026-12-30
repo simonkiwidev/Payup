@@ -161,6 +161,17 @@ The only complete fix on iPhone is an App Store app (universal links).
 ### Data model
 As in the spec: `groups/{groupId}` with `members`, `expenses` (+ `comments`), `activity` subcollections, plus `receipts` and top-level `joins` (see Assumptions).
 
+### Try AI reading (optional)
+
+After a scan, **Not right? Try AI reading** sends the photo to the app's own Cloudflare worker
+(`worker/ai.js`), which reads it with a Workers AI vision model. The `ai` binding in `wrangler.jsonc`
+is all the setup there is.
+
+- Only people using the app can call it (their Firebase sign-in token is checked), at most 5 times a minute each.
+- Workers AI has a free allowance of 10,000 "neurons" a day for the whole account. On the free plan
+  it simply stops until the next day (00:00 UTC). **On the Workers Paid plan, use beyond that is billed.**
+- It isn't available in `npm run dev` (there's no worker there); try it on the deployed site.
+
 ## 6. Assumptions and choices
 
 - **Receipts live in `groups/{g}/receipts/{expenseId}`**, not inside the expense doc. The expense has `hasReceipt: true`. That keeps the real-time expense lists small and fast (each receipt is up to ~300 KB), and it's still Firestore, so no paid Storage plan is needed. Photos are resized to 1200px on the long side and compressed to JPEG under ~300 KB in the browser.

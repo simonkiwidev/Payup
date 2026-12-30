@@ -1,5 +1,5 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -7,13 +7,20 @@ import { readFileSync } from 'node:fs';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     // shown in Settings so you can tell whether an installed copy has updated
     __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
   },
   plugins: [
+    // the worker needs the Firebase project id to check who is calling (worker/ai.js)
+    {
+      name: 'firebase-project',
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'firebase-project.json', source: JSON.stringify({ projectId: loadEnv(mode, process.cwd(), 'VITE_').VITE_FIREBASE_PROJECT_ID ?? '' }) });
+      },
+    },
     react(),
     tailwindcss(),
     VitePWA({
@@ -66,4 +73,4 @@ export default defineConfig({
     include: ['src/**/*.test.ts'],
     environment: 'node',
   },
-});
+}));

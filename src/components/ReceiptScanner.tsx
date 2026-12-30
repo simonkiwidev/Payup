@@ -1,13 +1,16 @@
-import { Camera, ClipboardPaste, ImageUp, Loader2 } from 'lucide-react';
+import { Camera, ClipboardPaste, ImageUp, Loader2, Sparkles } from 'lucide-react';
 import { useState, type ChangeEvent } from 'react';
+import { aiReadReceipt } from '../lib/aiReceipt';
 import { readReceiptImage, type OcrProgress } from '../lib/ocr';
-import { parseReceipt, type ReceiptGuess } from '../lib/receiptParse';
+import { parseReceipt, type ReceiptGuess, type ReceiptItem } from '../lib/receiptParse';
 import { Button, Modal, inputCls } from './ui';
 
 export interface ScanResult {
   guess: ReceiptGuess;
   text: string;
   file?: File;
+  /** set by AI reading, which lists the items itself */
+  items?: ReceiptItem[];
 }
 
 /** Scan a receipt (camera or upload) or paste its text: reads a receipt on this device and hands back what it found. */
@@ -15,9 +18,25 @@ export function ReceiptScanner({ currencyHints, onResult, onError }: { currencyH
   const [progress, setProgress] = useState<OcrProgress | null>(null);
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState('');
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [asking, setAsking] = useState(false);
+
+  const askAi = async () => {
+    if (!photo) return;
+    setAsking(true);
+    try {
+      const { guess, items } = await aiReadReceipt(photo);
+      onResult({ guess, items, text: items.map((i) => `${i.name}  ${i.amount}`).join('\n'), file: photo });
+    } catch (e) {
+      onError(e instanceof Error ? e.message : "AI couldn't read it.");
+    } finally {
+      setAsking(false);
+    }
+  };
 
   const scan = async (file: File | undefined) => {
     if (!file) return;
+    setPhoto(file);
     setProgress({ stage: 'loading', progress: 0 });
     try {
       const text = await readReceiptImage(file, setProgress);
@@ -40,7 +59,11 @@ export function ReceiptScanner({ currencyHints, onResult, onError }: { currencyH
 
   return (
     <div className="rounded-2xl bg-surface2 p-3">
-      {busy ? (
+      {asking ? (
+        <p role="status" className="flex min-h-11 items-center gap-3 text-[15px] font-semibold">
+          <Loader2 className="animate-spin" size={20} aria-hidden /> AI is reading the receipt…
+        </p>
+      ) : busy ? (
         <p role="status" className="flex min-h-11 items-center gap-3 text-[15px] font-semibold">
           <Loader2 className="animate-spin" size={20} aria-hidden />
           {progress.stage === 'loading' ? 'Getting the receipt reader ready…' : `Reading receipt… ${pct}%`}
@@ -62,7 +85,14 @@ export function ReceiptScanner({ currencyHints, onResult, onError }: { currencyH
           </button>
         </div>
       )}
-      <p className="mt-2 text-[12px] text-ink2">Read on this device: the photo isn't sent anywhere. You can check everything before saving.</p>
+      {photo && !busy && !asking && (
+        <button type="button" onClick={() => void askAi()} className="mt-1 inline-flex min-h-11 items-center gap-2 rounded-full bg-surface px-4 text-[14px] font-semibold ring-1 ring-line">
+          <Sparkles size={16} aria-hidden /> Not right? Try AI reading
+        </button>
+      )}
+      <p className="mt-2 text-[12px] text-ink2">
+        {photo ? 'Scanning happens on this device. AI reading sends the photo to Cloudflare to be read.' : "Read on this device: the photo isn't sent anywhere."} You can check everything before saving.
+      </p>
 
       <Modal
         open={pasting}
