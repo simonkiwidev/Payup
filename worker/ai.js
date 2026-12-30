@@ -7,7 +7,9 @@ export const MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-4-scout-
 
 const PROMPT = `This is a photo of a shop or restaurant receipt. Reply with only JSON, no other text:
 {"merchant": string, "date": "YYYY-MM-DD" or "", "currency": 3-letter code or "", "currency_text": string, "total": number,
- "items": [{"qty": number, "name": string, "amount": number, "kind": "item" | "charge" | "discount"}]}
+ "items": [{"row": string, "qty": number, "name": string, "amount": number, "kind": "item" | "charge" | "discount"}]}
+"row" is the whole printed row copied from left to right, such as "2 CANNOLI 28.00". Write it first, then take the quantity, name and amount from it.
+"qty" is the number in the quantity column, usually at the far left. Check it on every row: many rows are more than 1. Names can start with letters that look like digits: a place called "io" prints "2 iO BEER 34.00", which is 2 of "iO BEER", not 10 beers.
 "amount" is the price of the whole line (all of the quantity). Use "charge" for tax, GST, VAT, service charge and tips.
 Do not list subtotal, total, cash, change or card payment lines. Copy the numbers exactly as printed.
 Go down the receipt one printed row at a time. The quantity, name and price of an item are on the same row: follow the row across, even if the paper is tilted, and never take a number from the row above or below.
@@ -104,7 +106,7 @@ export async function readReceipt(request, env, getKeys = googleKeys) {
   let best = null;
   const run = async (model, msgs) => {
     try {
-      const out = await env.AI.run(model, { messages: msgs, max_tokens: 3000, temperature: 0, chat_template_kwargs: { enable_thinking: false } });
+      const out = await env.AI.run(model, { messages: msgs, max_tokens: 5000, temperature: 0, chat_template_kwargs: { enable_thinking: false } });
       const data = parseAnswer(out);
       if (!data) detail = 'no items in the answer';
       else if (!best || misfit(data) < misfit(best)) best = data;

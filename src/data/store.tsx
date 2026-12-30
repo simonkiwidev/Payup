@@ -1,4 +1,4 @@
-import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
+import { onAuthStateChanged, signInAnonymously, type User } from 'firebase/auth';
 import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { auth, db } from '../lib/firebase';
@@ -35,6 +35,15 @@ function sortMembers(ms: Member[]) {
   return ms.sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0) || a.id.localeCompare(b.id));
 }
 
+/** After signing in from an anonymous start, the name and email can be on the Google part only. */
+const accountOf = (u: User): AccountInfo => ({
+  isAnonymous: u.isAnonymous,
+  email: u.email ?? u.providerData.find((p) => p.email)?.email ?? null,
+  displayName: u.displayName ?? u.providerData.find((p) => p.displayName)?.displayName ?? null,
+  providers: u.providerData.map((p) => p.providerId),
+  emailVerified: u.emailVerified,
+});
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [uid, setUid] = useState<string | null>(null);
   const [account, setAccount] = useState<AccountInfo | null>(null);
@@ -53,12 +62,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // linking an anonymous user to Google/email keeps the uid but changes the profile
     const unsubUser = auth.onIdTokenChanged((u) => {
-      if (u) setAccount({ isAnonymous: u.isAnonymous, email: u.email, displayName: u.displayName, providers: u.providerData.map((p) => p.providerId), emailVerified: u.emailVerified });
+      if (u) setAccount(accountOf(u));
     });
     const unsubAuth = onAuthStateChanged(auth, (u) => {
       if (u) {
         setUid(u.uid);
-        setAccount({ isAnonymous: u.isAnonymous, email: u.email, displayName: u.displayName, providers: u.providerData.map((p) => p.providerId), emailVerified: u.emailVerified });
+        setAccount(accountOf(u));
         setAuthError(null);
       } else {
         setUid(null);

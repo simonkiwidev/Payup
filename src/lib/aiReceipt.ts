@@ -28,15 +28,30 @@ const printed = (code: string, text: string) => {
 export function fromAi(data: unknown): AiReading {
   const d = (data ?? {}) as Record<string, unknown>;
   const items: ReceiptItem[] = [];
+  // a place called "io" has items like "iO BEER", which look like "10 BEER"
+  const io = /^[il1|]o\b/i.test(words(d.merchant, 40));
   for (const raw of Array.isArray(d.items) ? d.items.slice(0, 60) : []) {
     const i = (raw ?? {}) as Record<string, unknown>;
     let amount = money(i.amount);
-    const name = words(i.name, 56);
+    let name = words(i.name, 56);
     if (!amount || !name) continue;
     const discount = i.kind === 'discount';
     if (discount && !amount.startsWith('-')) amount = `-${amount}`;
-    const qty = Math.floor(Number(i.qty));
-    items.push({ name: qty > 1 && qty < 100 ? `${qty}x ${name}` : name, amount, mode: discount || i.kind === 'charge' ? 'bill' : 'equal' });
+    // the copied row is the better witness for the quantity
+    const lead = /^(\d{1,2})\s*[x×]?\s+(?=\S*\p{L}|\d+\s)/iu.exec(words(i.row, 80).replace(/^7\s?-?up\b/i, ''));
+    let qty = lead ? Number(lead[1]) : Math.floor(Number(i.qty)) || 1;
+    if (qty > 1 && qty !== 10) name = name.replace(new RegExp(`^${qty}\\s*[x×]?\\s+(?=\\p{L})`, 'iu'), '');
+    if (io && qty === 10) {
+      qty = Number(i.qty) > 0 && Number(i.qty) < 10 ? Math.floor(Number(i.qty)) : 1;
+      if (!/^(10|[il1]o)\s/i.test(name)) name = `iO ${name}`;
+    }
+    if (io) name = name.replace(/^10\s+(?=\p{L})/u, 'iO ');
+    // ten or more of something is more likely a misreading: one line is easy to correct, ten aren't
+    if (qty > 9) {
+      if (!name.startsWith(String(qty))) name = `${qty} ${name}`;
+      qty = 1;
+    }
+    items.push({ name, amount, mode: discount || i.kind === 'charge' ? 'bill' : 'equal', qty: Math.max(1, qty) });
   }
   const total = money(d.total);
   const date = words(d.date, 10);

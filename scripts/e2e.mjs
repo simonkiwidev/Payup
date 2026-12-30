@@ -469,6 +469,21 @@ await pa.locator('input[type=password]').fill('secret123');
 await pa.getByRole('dialog').getByRole('button', { name: 'Create account' }).click();
 await pa.getByText('Account created').waitFor();
 await pa.getByText(email).waitFor();
+// someone whose name was taken from their email is asked for a real one
+await pa.evaluate((n) => localStorage.setItem('payup.name', n), email.split('@')[0]);
+await pa.reload();
+await pa.getByText('Friends currently see you as').waitFor({ timeout: 20000 });
+await pa.getByRole('dialog').getByLabel('Your name').fill('Simon');
+await pa.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+await pa.getByRole('dialog').waitFor({ state: 'detached' });
+// a bill left with the email name while the app knows better is put right without asking
+await pa.evaluate((n) => localStorage.setItem('payup.name', n), email.split('@')[0]);
+await pa.goto(BASE + '/split');
+await pa.getByRole('button', { name: /^simon\d+ \(you, paid\)/ }).waitFor();
+await pa.evaluate(() => localStorage.setItem('payup.name', 'Simon'));
+await pa.reload();
+await pa.getByRole('button', { name: /^Simon \(you, paid\)/ }).waitFor();
+assert.equal(await pa.getByRole('dialog').count(), 0);
 await pa.goto(BASE + '/');
 await pa.getByText('Test trip').waitFor();
 
@@ -571,6 +586,11 @@ await pAi.getByRole('button', { name: 'Delete bill' }).click();
 await pAi.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
 await pAi.getByText('Bill deleted').waitFor();
 assert.equal(await pAi.getByText('Button bill').count(), 0);
+await pAi.goto(BASE + '/split');
+await pAi.getByRole('button', { name: /Ana \(you, paid\)/ }).click();
+await pAi.getByRole('dialog').getByLabel('Your name').fill('Anna');
+await pAi.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+await pAi.getByRole('button', { name: /Anna \(you, paid\)/ }).waitFor();
 await newBill('Swipe bill');
 await pAi.goto(BASE + '/new-group');
 await pAi.getByLabel('Group name').fill('Swipe group');

@@ -1,8 +1,9 @@
-import { Calendar, Check, ChevronRight, Plus, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { Calendar, Check, ChevronRight, Pencil, Plus, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Dropdown } from '../components/Dropdown';
 import { CurrencyPicker } from '../components/pickers';
+import { NameDialog } from '../components/NamePrompt';
 import { ReceiptScanner, type ScanResult } from '../components/ReceiptScanner';
 import { useToast } from '../components/toast';
 import { Avatar, Button, Header, Modal, Screen, SkeletonList, Toggle, cx, inputCls } from '../components/ui';
@@ -51,6 +52,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
   /** a standalone "Split a bill": the payer is me, the bill's currency is the group's, and people join by link */
   const quick = g.kind === 'bill';
   const [newName, setNewName] = useState('');
+  const [renaming, setRenaming] = useState(false);
   const [toGroup, setToGroup] = useState(false);
   const otherGroups = store.groups.filter((x) => x.kind !== 'bill' && !x.archived);
   const active = members.filter((m) => m.active || existing?.itemised?.people.includes(m.id));
@@ -143,12 +145,20 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
 
   // lines from the last scan, so reading the same receipt again replaces them
   const scanned = useRef<string[]>([]);
+  const filled = useRef<{ ownCurrency: string; currency?: string; description?: string }>({ ownCurrency: currency });
   const onScan = async ({ guess, text, file, items }: ScanResult) => {
-    const cur = guess.currency && allCurrencies().includes(guess.currency) ? guess.currency : currency;
-    if (cur !== currency) setCurrency(cur);
-    if (guess.date) setDate(guess.date);
-    if (guess.merchant && !description.trim()) setDescription(guess.merchant);
     const found = splitQuantities(items ?? reliableItems(text));
+    // if the items were unreadable, the rest of that reading is junk too
+    const ok = found.length > 0;
+    // a second reading replaces what the first one filled in, but not what was typed
+    const was = filled.current;
+    const own = was.currency === currency ? was.ownCurrency : currency;
+    const cur = ok && guess.currency && allCurrencies().includes(guess.currency) ? guess.currency : own;
+    if (cur !== currency) setCurrency(cur);
+    if (ok && guess.date) setDate(guess.date);
+    const name = ok && guess.merchant && (!description.trim() || description === was.description) ? guess.merchant : description;
+    if (name !== description) setDescription(name);
+    filled.current = { ownCurrency: own, currency: cur === own ? undefined : cur, description: name === description ? was.description : name };
     const toAdd = found.map((f) => ({ id: randomId(8), name: f.name, amount: f.amount, mode: f.mode as ItemMode, claims: {} }));
     const old = new Set(scanned.current);
     scanned.current = toAdd.map((r) => r.id);
@@ -262,12 +272,19 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
             <div>
               <p className="mb-2 text-[13px] font-semibold text-ink2">Who's splitting (optional)</p>
               <div className="flex flex-wrap gap-2">
-                {active.map((m) => (
-                  <span key={m.id} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-surface2 py-1 pr-3 pl-1 text-[14px] font-semibold">
-                    <Avatar member={m} size={30} />
-                    {m.id === me ? `${m.name} (you, paid)` : m.name}
-                  </span>
-                ))}
+                {active.map((m) =>
+                  m.id === me ? (
+                    <button key={m.id} type="button" onClick={() => setRenaming(true)} aria-label={`${m.name} (you, paid). Change your name`} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-surface2 py-1 pr-3 pl-1 text-[14px] font-semibold">
+                      <Avatar member={m} size={30} />
+                      {m.name} (you, paid) <Pencil size={14} aria-hidden />
+                    </button>
+                  ) : (
+                    <span key={m.id} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-surface2 py-1 pr-3 pl-1 text-[14px] font-semibold">
+                      <Avatar member={m} size={30} />
+                      {m.name}
+                    </span>
+                  ),
+                )}
               </div>
               <form
                 className="mt-2 flex gap-2"
@@ -317,6 +334,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
         </div>
 
         {!existing && <ReceiptScanner currencyHints={[currency, g.currency, g.settleCurrency ?? '']} onResult={(r) => void onScan(r)} onError={(m) => toast(m, undefined, 'error')} />}
+        {renaming && <NameDialog old={members.find((m) => m.id === me)?.name ?? ''} onClose={() => setRenaming(false)} />}
         {scanNote && <p role="status" className="rounded-2xl border border-line p-3 text-[14px]">{scanNote}</p>}
 
         <h2 className="pt-2 text-[18px] font-bold">Items</h2>

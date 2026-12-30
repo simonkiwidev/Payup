@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS worker module
 import { misfit, MODELS, parseAnswer, readReceipt, verifyToken } from '../../worker/ai.js';
 import { fromAi } from '../lib/aiReceipt';
+import { splitQuantities } from '../lib/receiptParse';
 
 const b64 = (v: unknown) => btoa(typeof v === 'string' ? v : JSON.stringify(v)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
 
@@ -96,13 +97,26 @@ describe('tidying the AI answer', () => {
       ],
     });
     expect(r.items).toEqual([
-      { name: '2x Porchetta Small', amount: '24.00', mode: 'equal' },
-      { name: 'GST 9%', amount: '35.74', mode: 'bill' },
-      { name: 'Promo', amount: '-5.00', mode: 'bill' },
+      { name: 'Porchetta Small', amount: '24.00', mode: 'equal', qty: 2 },
+      { name: 'GST 9%', amount: '35.74', mode: 'bill', qty: 1 },
+      { name: 'Promo', amount: '-5.00', mode: 'bill', qty: 1 },
     ]);
     expect(r.guess).toEqual({ total: '432.84', date: '2026-08-18', currency: 'SGD', merchant: 'io Italian Osteria' });
     expect(fromAi({ currency: 'GBP', total: 5 }).guess.currency).toBeUndefined();
     expect(fromAi({ currency: 'GBP', currency_text: '£', total: 5 }).guess.currency).toBe('GBP');
     expect(fromAi(null)).toEqual({ guess: {}, items: [] });
+  });
+
+  it('gets quantities right, and does not turn "iO Beer" into ten beers', () => {
+    const lines = (merchant: string, items: object[]) => splitQuantities(fromAi({ merchant, items }).items).map((i) => `${i.name} ${i.amount}`);
+    // as the AI really answered for this receipt
+    expect(lines('io Italian Osteria', [{ qty: 10, name: 'BEER 450ML', amount: 34 }])).toEqual(['iO BEER 450ML 34.00']);
+    expect(lines('io Italian Osteria', [{ qty: 1, name: '10 MERLOT GLS', amount: 12 }])).toEqual(['iO MERLOT GLS 12.00']);
+    // the copied row wins over the quantity
+    expect(lines('io Italian Osteria', [{ row: '2 10 BEER 450ML 34.00', qty: 10, name: 'BEER 450ML', amount: 34 }])).toEqual(['BEER 450ML 17.00', 'BEER 450ML 17.00']);
+    expect(lines('Cafe', [{ row: '2 CANNOLI 28.00', qty: 1, name: 'CANNOLI', amount: 28 }])).toEqual(['CANNOLI 14.00', 'CANNOLI 14.00']);
+    expect(lines('Cafe', [{ row: '3x Small Water 1.50 4.50', qty: 3, name: '3x Small Water', amount: 4.5 }])).toHaveLength(3);
+    expect(lines('Cafe', [{ qty: 12, name: 'Satay', amount: 12 }])).toEqual(['12 Satay 12.00']);
+    expect(lines('Cafe', [{ row: '7 UP 3.00', qty: 1, name: '7 UP', amount: 3 }])).toEqual(['7 UP 3.00']);
   });
 });

@@ -155,7 +155,7 @@ const CURRENCY_SIGNS: [RegExp, string][] = [
   [/\bus\$|\busd\b/i, 'USD'],
   [/฿|\bthb\b|\bbaht\b|บาท/i, 'THB'],
   [/€|\beur\b/i, 'EUR'],
-  [/£|\bgbp\b/i, 'GBP'],
+  [/£\s?\d|\d\s?£|\bgbp\b/i, 'GBP'],
   [/\bmyr\b|\brm\s?\d/i, 'MYR'],
   [/\bidr\b|\brp\.?\s?\d/i, 'IDR'],
   [/₱|\bphp\b/i, 'PHP'],
@@ -217,6 +217,8 @@ export interface ReceiptItem {
   amount: string;
   /** "bill" = tax, service charge, discount… shared as % of bill */
   mode: 'equal' | 'bill';
+  /** how many, when it's known; otherwise it's looked for at the start of the name */
+  qty?: number;
 }
 
 const BILL_LINE = /\b(gst|vat|tax|service|svc|serv\.?\s*ch\w*|tips?|gratuity|discount|disc|rounding|promo|voucher)\b|ภาษี|ค่าบริการ|ส่วนลด/i;
@@ -338,12 +340,12 @@ export function reliableItems(text: string): ReceiptItem[] {
  * each. Any odd cent goes on the first lines, so the lines still add up exactly.
  */
 export function splitQuantities(items: ReceiptItem[]): ReceiptItem[] {
-  return items.flatMap((item) => {
-    const m = /^(\d{1,2})(\s?[x×])?\s+(?=\p{L})/iu.exec(item.name);
-    const qty = m ? Number(m[1]) : 0;
-    const name = m ? item.name.slice(m[0].length) : '';
+  return items.flatMap(({ qty: known, ...item }) => {
+    const m = known ? null : /^(\d{1,2})(\s?[x×])?\s+(?=\p{L})/iu.exec(item.name);
+    const qty = known ?? (m ? Number(m[1]) : 0);
+    const name = m ? item.name.slice(m[0].length) : item.name;
     // "7 Up" is a drink, not seven of something
-    if (item.mode !== 'equal' || qty < 1 || qty > 20 || (!m![2] && /^7\s?-?up\b/i.test(item.name))) return [item];
+    if (item.mode !== 'equal' || qty < 1 || qty > 20 || (m && !m[2] && /^7\s?-?up\b/i.test(item.name))) return [item];
     const places = item.amount.split('.')[1]?.length ?? 0;
     const units = Math.round(Number(item.amount) * 10 ** places);
     if (units < qty) return [item];
