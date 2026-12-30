@@ -5,6 +5,7 @@ import { auth, db } from '../lib/firebase';
 import { randomId } from '../lib/id';
 import { formatMoney } from '../lib/money';
 import { dueOccurrences, parseISO, todayISO } from '../lib/dates';
+import { splitItem } from '../lib/itemised';
 import { prefs } from '../lib/prefs';
 import type { Activity, BillItem, Expense, Group, GroupType, ItemMode, Member, PaymentDetail } from '../lib/types';
 
@@ -445,6 +446,16 @@ export function confirmPayments(group: Group, members: Member[], payments: Expen
     logActivity(b, group.id, { type: 'payment', memberId: me, expenseId: p.id, summary: `${nameOf(members, me)} confirmed ${nameOf(members, p.payers[0]?.memberId)}'s payment of ${formatMoney(p.groupAmount, group.currency)}` });
   }
   bg(b.commit(), 'confirm payment');
+}
+
+/** Anyone can turn one item into separate lines. The bill's total and everyone's share stay the same. */
+export function splitIntoLines(group: Group, members: Member[], e: Expense, itemId: string, n: number, me: string): BillItem[] {
+  const lines = splitItem(e.itemised!, itemId, n);
+  const b = writeBatch(db);
+  b.update(doc(db, 'groups', group.id, 'expenses', e.id), { ...Object.fromEntries(lines.map((l) => [`itemised.items.${l.id}`, l])), updatedAt: Date.now(), updatedBy: me });
+  logActivity(b, group.id, { type: 'expense_edited', memberId: me, expenseId: e.id, summary: `${nameOf(members, me)} split “${lines[0].name}” into ${n} lines on “${e.description}”` });
+  bg(b.commit(), 'split item');
+  return lines;
 }
 
 /** Someone says who had an item. Only what changed is written, so other people's ticks survive. */

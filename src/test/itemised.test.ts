@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeItemised, normaliseItemised, setPercent, toggleClaim } from '../lib/itemised';
+import { computeItemised, normaliseItemised, setPercent, splitItem, toggleClaim } from '../lib/itemised';
 import type { BillItem, Expense, Itemised } from '../lib/types';
 
 let n = 0;
@@ -104,4 +104,20 @@ it('% of bill includes someone who joins later without anyone adding them to it'
   expect(computeItemised(bill(items), paidBySimon).totals).toEqual({ simon: 2200 });
   items[1].claims = { zoe: 1 };
   expect(computeItemised(bill(items), paidBySimon).totals).toEqual({ simon: 1100, zoe: 1100 });
+});
+
+it('splits one item into lines without changing what anyone pays', () => {
+  const cake = item('Lava cake', 3201, 'equal', { kal: 1, alex: 1 });
+  const wine = item('Wine', 1000, 'exact', { kal: 501, alex: 499 });
+  const b = bill([cake, wine]);
+  const before = computeItemised(b, paidBySimon).totals;
+  for (const i of [cake, wine]) for (const l of splitItem(b, i.id, 3)) b.items[l.id] = l;
+  // and one of the new lines again: ids must not clash
+  for (const l of splitItem(b, cake.id, 2)) b.items[l.id] = l;
+  const lines = Object.values(b.items).sort((x, y) => x.order - y.order);
+  expect(lines.map((l) => l.name)).toEqual([...Array(4).fill('Lava cake'), ...Array(3).fill('Wine')]);
+  expect(lines.reduce((a, l) => a + l.amount, 0)).toBe(4201);
+  const after = computeItemised(b, paidBySimon).totals;
+  for (const m of ['kal', 'alex']) expect(Math.abs(after[m] - before[m])).toBeLessThanOrEqual(3);
+  expect(after.kal + after.alex).toBe(4201);
 });

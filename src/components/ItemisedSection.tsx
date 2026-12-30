@@ -1,10 +1,11 @@
 import { Check, ListChecks, Pencil, Send } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { sendClaimRequest } from '../data/api';
+import { sendClaimRequest, splitIntoLines } from '../data/api';
 import { computeItemised, itemList } from '../lib/itemised';
 import { formatMoney } from '../lib/money';
 import type { Expense, Group, Member } from '../lib/types';
+import { SplitLines } from './SplitLines';
 import { AssignSheet } from './AssignSheet';
 import { useToast } from './toast';
 import { Avatar, Button, Modal, SectionTitle, cx } from './ui';
@@ -50,6 +51,11 @@ export function ItemisedSection({ group, members, e, me }: { group: Group; membe
                     {item.mode === 'bill' ? '% of bill' : who.length ? who.map(nameOf).join(', ') : <b className="text-ink">Not claimed yet</b>}
                     {item.mode !== 'bill' && who.length > 0 && per.unclaimed > 0 && ` · ${formatMoney(per.unclaimed, cur)} not claimed`}
                   </span>
+                  {me && item.mode !== 'bill' && (
+                    <span className="relative inline-block">
+                      <SplitLines name={item.name} amount={item.amount} currency={cur} onSplit={(n) => splitIntoLines(group, members, e, item.id, n, me)} className="text-primary-text" />
+                    </span>
+                  )}
                 </span>
                 <span className="tabular">{formatMoney(item.amount, cur)}</span>
                 {me && item.mode !== 'bill' && <Pencil size={16} className="mt-1 shrink-0 text-ink2" aria-hidden />}

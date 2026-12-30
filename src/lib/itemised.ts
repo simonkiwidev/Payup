@@ -192,3 +192,30 @@ export function setPercent(claims: TypedClaims, id: string, v: string): TypedCla
   if (ids.length === 2 && v.trim() && n <= 100) c[ids.find((x) => x !== id)!] = tidy(100 - n);
   return c;
 }
+
+/**
+ * One item as `n` separate lines. Whoever was on it stays on every line, so nobody's share changes
+ * until people untick the ones that weren't theirs. The first line keeps the item's id; the others
+ * get ids made from it, so two people splitting the same item at once end up with the same lines.
+ */
+export function splitItem(it: Itemised, id: string, n: number): BillItem[] {
+  const item = it.items[id];
+  const ones = Array.from({ length: n }, () => 1);
+  const amounts = allocate(item.amount, ones);
+  const claims = Object.entries(item.claims ?? {}).map(([m, v]) => [m, item.mode === 'exact' ? allocate(v, ones) : ones.map(() => v)] as const);
+  const next = itemList(it).find((i) => i.order > item.order);
+  const step = ((next?.order ?? item.order + 1) - item.order) / n;
+  let suffix = 1;
+  const newId = () => {
+    do suffix++;
+    while (it.items[`${id}_${suffix}`]);
+    return `${id}_${suffix}`;
+  };
+  return amounts.map((amount, k) => ({
+    ...item,
+    id: k ? newId() : id,
+    amount,
+    order: item.order + step * k,
+    claims: Object.fromEntries(claims.map(([m, parts]) => [m, parts[k]] as const).filter(([, v]) => v > 0)),
+  }));
+}

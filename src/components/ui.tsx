@@ -179,7 +179,7 @@ export function Modal({ open, onClose, title, children, footer, full }: { open: 
         aria-modal
         aria-label={typeof title === 'string' ? title : undefined}
         onClick={(e) => e.stopPropagation()}
-        className={cx('anim-sheet pb-safe flex w-full max-w-xl flex-col bg-surface outline-none sm:rounded-[20px]', full ? 'h-[100dvh] sm:h-[85vh]' : 'max-h-[88dvh] rounded-t-[24px]')}
+        className={cx('anim-sheet pb-safe flex w-full max-w-xl flex-col bg-surface text-left text-ink outline-none sm:rounded-[20px]', full ? 'h-[100dvh] sm:h-[85vh]' : 'max-h-[88dvh] rounded-t-[24px]')}
       >
         <div className={cx('flex items-center gap-2 border-b border-line px-4 py-2', full && 'pt-safe')}>
           <h2 className="flex-1 text-[17px] font-semibold">{title}</h2>

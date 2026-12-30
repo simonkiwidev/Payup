@@ -222,7 +222,7 @@ await pb.goto(BASE + '/');
 await pb.getByRole('dialog', { name: 'What did you have?' }).waitFor({ timeout: 20000 });
 await shot(pb, '11-claim-popup');
 await pb.getByRole('button', { name: 'Tick my items' }).click();
-await pb.getByRole('button', { name: /Wine/ }).click();
+await pb.getByRole('button', { name: /^Wine/ }).click();
 // Simon covers the unclaimed pasta, so Alex's share of $19 tax+service is 33% → 33 + 2.97 + 3.30
 await pb.getByText('S$39.27').waitFor();
 await shot(pb, '12-claim-screen');
@@ -272,8 +272,8 @@ await shot(pq, '16-split-join');
 await pq.getByLabel("What's your name?").fill('Kal');
 await pq.getByRole('button', { name: 'Continue' }).click();
 // a guest lands straight on the tick list
-await pq.getByRole('button', { name: /Chicken rice/ }).click();
-await pq.getByRole('button', { name: /Teh/ }).click();
+await pq.getByRole('button', { name: /Chicken rice.*ticked/ }).click();
+await pq.getByRole('button', { name: /Teh.*ticked/ }).click();
 await pq.getByRole('button', { name: 'Done' }).click();
 // Kal had 11 of the 23 dollars of food, so 11/23 of the S$2.30 service: S$1.10
 await pq.getByRole('button', { name: "I've paid S$12.10" }).waitFor();
@@ -281,7 +281,7 @@ await shot(pq, '17-split-friend');
 await pq.getByRole('link', { name: 'Edit what I had' }).waitFor();
 // the payer nudges about what's left, and it then stands out for the guest too
 await pq.getByRole('link', { name: 'Edit what I had' }).click();
-await pq.getByRole('button', { name: /Teh/ }).click();
+await pq.getByRole('button', { name: /Teh.*ticked/ }).click();
 await pq.getByRole('button', { name: 'Done' }).click();
 await pa.getByText('1 item still not claimed').waitFor();
 await pa.getByRole('button', { name: 'Nudge everyone' }).click();
@@ -290,7 +290,7 @@ await shot(pa, '18a-nudge-payer');
 await pq.getByRole('link', { name: /1 item still not claimed/ }).waitFor({ timeout: 20000 });
 await shot(pq, '18b-nudge-guest');
 await pq.getByRole('link', { name: /1 item still not claimed/ }).click();
-await pq.getByRole('button', { name: /Teh/ }).click();
+await pq.getByRole('button', { name: /Teh.*ticked/ }).click();
 await shot(pq, '18c-ticks');
 await pq.getByRole('button', { name: 'Done' }).click();
 await pq.getByRole('button', { name: "I've paid S$12.10" }).click();
@@ -326,6 +326,7 @@ await pmal.getByText('Already opened on another phone').waitFor({ timeout: 20000
 await shot(pmal, '18g-who');
 await pmal.getByRole('button', { name: /Malindi/ }).click();
 assert.equal(await pmal.getByLabel('My percent of Laksa').inputValue(), '80');
+await pmal.getByRole('button', { name: 'Split Laksa into lines' }).waitFor();
 await pmal.getByRole('button', { name: 'Done' }).click();
 await pa.getByRole('button', { name: 'Got the money from Malindi' }).click();
 await pmal.getByText('Paid and confirmed by Simon').waitFor({ timeout: 20000 });
@@ -345,6 +346,15 @@ await pmal.getByRole('option', { name: /Percentage/ }).click();
 await pmal.getByLabel('Simon percent').fill('20');
 await pmal.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
 await pmal.getByText('Simon 20%, you 80%').waitFor();
+// a guest turns one item into separate lines; the payer sees them and the total stays
+await pmal.getByRole('button', { name: 'Split Laksa into lines' }).click();
+await pmal.getByRole('button', { name: 'More' }).click();
+await shot(pmal, '18i-split');
+await pmal.getByRole('button', { name: 'Split into 3 lines' }).click();
+await pmal.getByRole('button', { name: 'Who had Laksa?' }).nth(2).waitFor();
+await pa.getByRole('button', { name: 'Who had Laksa?' }).nth(2).waitFor({ timeout: 20000 });
+await shot(pa, '18j-lines');
+assert.ok(await pmal.getByText('S$25.30').first().isVisible());
 // a guest deletes their own copy: the payer keeps the bill, and the link brings it back
 await pmal.getByRole('button', { name: 'Delete bill' }).click();
 await pmal.getByText('from your app only').waitFor();
@@ -353,9 +363,9 @@ await pmal.getByText('Bill deleted').waitFor();
 await pmal.waitForTimeout(1000);
 assert.equal(await pmal.getByText('Noodle Bar').count(), 0);
 await pa.reload();
-await pa.getByRole('button', { name: 'Who had Laksa?' }).waitFor({ timeout: 20000 });
+await pa.getByRole('button', { name: 'Who had Laksa?' }).first().waitFor({ timeout: 20000 });
 await pmal.goto(billUrl);
-await pmal.getByRole('button', { name: 'Who had Laksa?' }).waitFor({ timeout: 20000 });
+await pmal.getByRole('button', { name: 'Who had Laksa?' }).first().waitFor({ timeout: 20000 });
 await mal.close();
 await bctx.close();
 await pa.goto(tripUrl);
@@ -578,6 +588,9 @@ const newBill = async (name) => {
   await pAi.getByRole('button', { name: 'Add item' }).click();
   await pAi.getByLabel('Item 1 name').fill('Toast');
   await pAi.getByLabel('Item 1 amount').fill('5');
+  await pAi.getByRole('button', { name: 'Split Toast into lines' }).click();
+  await pAi.getByRole('button', { name: 'Split into 2 lines' }).click();
+  assert.equal(await pAi.getByLabel('Item 2 amount').inputValue(), '2.50');
   await pAi.getByRole('button', { name: 'Save' }).first().click();
   await pAi.getByRole('button', { name: 'Delete bill' }).waitFor();
 };

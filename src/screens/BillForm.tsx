@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Dropdown } from '../components/Dropdown';
 import { CurrencyPicker } from '../components/pickers';
 import { NameDialog } from '../components/NamePrompt';
+import { SplitLines } from '../components/SplitLines';
 import { ReceiptScanner, type ScanResult } from '../components/ReceiptScanner';
 import { useToast } from '../components/toast';
 import { Avatar, Button, Header, Modal, Screen, SkeletonList, Toggle, cx, inputCls } from '../components/ui';
@@ -15,7 +16,7 @@ import { allCurrencies } from '../lib/currencies';
 import { todayISO } from '../lib/dates';
 import { getRate } from '../lib/fx';
 import { randomId } from '../lib/id';
-import { claimsFor, computeItemised, ITEM_MODES, itemList, normaliseItemised, percentTotal, setPercent, toggleClaim } from '../lib/itemised';
+import { claimsFor, computeItemised, ITEM_MODES, itemList, normaliseItemised, percentTotal, setPercent, splitItem, toggleClaim } from '../lib/itemised';
 import { convertMinor, currencySymbol, formatMoney, formatRate, parseMoney, toDecimalString } from '../lib/money';
 import { compressImage } from '../lib/receipt';
 import { reliableItems, splitQuantities } from '../lib/receiptParse';
@@ -127,6 +128,18 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
     });
     return { items, unclaimed, people, request: it?.request ?? null, done: it?.done ?? {} };
   }, [rows, currency, unclaimed, people, it]);
+
+  const splitRow = (r: Row, n: number) => {
+    const lines = splitItem(itemised, r.id, n).map((l) => ({
+      ...r,
+      id: l.id,
+      amount: toDecimalString(l.amount, currency),
+      claims: r.mode === 'exact' ? Object.fromEntries(Object.entries(l.claims).map(([m, v]) => [m, toDecimalString(v, currency)])) : { ...r.claims },
+    }));
+    // reading the receipt again replaces all of them
+    if (scanned.current.includes(r.id)) scanned.current.push(...lines.slice(1).map((l) => l.id));
+    setRows((rs) => rs.flatMap((x) => (x.id === r.id ? lines : [x])));
+  };
 
   const total = itemList(itemised).reduce((a, i) => a + i.amount, 0);
   const result = useMemo(() => computeItemised(itemised, [{ memberId: payer, amount: Math.max(1, total) }]), [itemised, payer, total]);
@@ -405,6 +418,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
                     <div className="ml-auto">{modePicker(r, idx)}</div>
                   </div>
                 )}
+                {r.mode !== 'bill' && <SplitLines name={r.name.trim() || `item ${idx + 1}`} amount={itemised.items[r.id]?.amount ?? 0} currency={currency} onSplit={(n) => splitRow(r, n)} className="text-primary-text" />}
                 {per && per.unclaimed !== 0 && r.mode !== 'bill' && <p className="text-[13px] font-semibold text-ink2">Not claimed yet: {formatMoney(per.unclaimed, currency)}</p>}
               </li>
             );

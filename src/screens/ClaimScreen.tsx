@@ -1,12 +1,13 @@
 import { Check, Minus, Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { SplitLines } from '../components/SplitLines';
 import { useToast } from '../components/toast';
 import { Avatar, Button, Header, Screen, SkeletonList, cx } from '../components/ui';
-import { saveMyClaims } from '../data/api';
+import { saveMyClaims, splitIntoLines } from '../data/api';
 import { useGroupData } from '../data/store';
 import { computeItemised, itemList, rememberClaimDone } from '../lib/itemised';
-import { currencySymbol, formatMoney, parseMoney, toDecimalString } from '../lib/money';
+import { allocate, currencySymbol, formatMoney, parseMoney, toDecimalString } from '../lib/money';
 import NotFound from './NotFound';
 
 /** "What did you have?" – tick your items on an itemised bill. */
@@ -131,6 +132,20 @@ function Claim({ groupId, expenseId }: { groupId: string; expenseId: string }) {
                   </span>
                   <span className="tabular font-semibold">{formatMoney(item.amount, cur)}</span>
                 </button>
+                <SplitLines
+                  name={item.name}
+                  amount={item.amount}
+                  currency={cur}
+                  className={cx('ml-11', !on && 'text-primary-text')}
+                  onSplit={(n) => {
+                    const lines = splitIntoLines(g, members, e, item.id, n, myId);
+                    // ticked already: stay ticked on every line, so my share doesn't change by itself
+                    const v = toValue(item.id);
+                    if (v === null) return;
+                    const parts = allocate(v, lines.map(() => 1));
+                    setMine((s) => ({ ...s, ...Object.fromEntries(lines.map((l, k) => [l.id, item.mode === 'exact' ? toDecimalString(parts[k], cur) : s[item.id]])) }));
+                  }}
+                />
                 {on && item.mode === 'shares' && (
                   <div className="mt-2 flex items-center gap-2 pl-11 text-[14px]">
                     My shares:
