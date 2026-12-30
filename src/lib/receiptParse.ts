@@ -119,6 +119,24 @@ function makeDate(y: number, m: number, d: number, today: Date): string | null {
   return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
+/**
+ * A YYYY-MM-DD date read by AI, if a receipt could have it. A year that's too old or in the future
+ * but one look-alike digit from this year or last (2020 for 2026) is put right; otherwise no date.
+ */
+export function receiptDate(iso: string, today = new Date()): string | undefined {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return undefined;
+  const as = (y: number) => makeDate(y, +m[2], +m[3], today);
+  const ok = as(+m[1]);
+  if (ok) return ok;
+  const now = today.getFullYear();
+  for (const y of [now, now - 1]) {
+    const fixed = misread(+m[1], y, ['06', '60']) && as(y);
+    if (fixed) return fixed;
+  }
+  return undefined;
+}
+
 export function findDate(text: string, today = new Date()): string | undefined {
   const t = text.toLowerCase();
   // 2026-12-25 / 2026/12/25
@@ -226,12 +244,12 @@ const DISCOUNT_LINE = /\b(discount|disc|promo|voucher|less)\b|ส่วนลด
 const SKIP_ITEM = /sub\s*-?\s*t[o0]t|t[o0]t[a4][l1i]|amount\s*due|balance|\b(cash|change|tender|tendered|card|visa|master|amex|nets|paynow|qr|points?|qty|items?\s*sold|incl|inclusive)\b|เงินทอน|เงินสด|รวม|ยอด/i;
 
 /** True if two amounts (in cents) differ in exactly one digit that OCR often confuses. */
-export function misread(a: number, b: number): boolean {
+export function misread(a: number, b: number, also: string[] = []): boolean {
   const x = String(a);
   const y = String(b);
   if (a === b || x.length !== y.length) return false;
   const diff = [...x].flatMap((ch, i) => (ch === y[i] ? [] : [ch + y[i]]));
-  return diff.length === 1 && ['56', '65', '38', '83', '08', '80', '17', '71', '68', '86'].includes(diff[0]);
+  return diff.length === 1 && ['56', '65', '38', '83', '08', '80', '17', '71', '68', '86', ...also].includes(diff[0]);
 }
 
 /** "2x Kothu Prata", possibly after specks the reader picked up in the margin */

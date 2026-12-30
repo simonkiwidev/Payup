@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { misfit, MODELS, parseAnswer, readReceipt, verifyToken } from '../../worker/ai.js';
 import { fromAi } from '../lib/aiReceipt';
 import { splitQuantities } from '../lib/receiptParse';
+import { receiptDate } from '../lib/receiptParse';
 
 const b64 = (v: unknown) => btoa(typeof v === 'string' ? v : JSON.stringify(v)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
 
@@ -130,4 +131,14 @@ describe('tidying the AI answer', () => {
     expect(wrong.guess.total).toBe('432.84');
     expect(wrong.items[2].name).toBe('GST 5%');
   });
+});
+
+it('corrects a misread year, and ignores a date no receipt would have', () => {
+  const today = new Date(2026, 11, 30);
+  expect(receiptDate('2020-06-18', today)).toBe('2026-06-18');
+  expect(receiptDate('2026-06-18', today)).toBe('2026-06-18');
+  expect(receiptDate('2025-12-31', today)).toBe('2025-12-31');
+  expect(receiptDate('2011-06-18', today)).toBeUndefined();
+  expect(receiptDate('2026-02-31', today)).toBeUndefined();
+  expect(receiptDate('', today)).toBeUndefined();
 });
