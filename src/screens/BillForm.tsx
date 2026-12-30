@@ -338,7 +338,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
                 {r.mode === 'bill' ? (
                   <>
                     <p className="text-[14px] text-ink2">For tax, service, tips or a discount (not a dish). It's shared by how much each person had, so whoever ate more pays more of it.</p>
-                    <Toggle checked={r.amount.startsWith('-')} onChange={(on) => update(r.id, { amount: (on ? '-' : '') + r.amount.replace(/^-/, '') })} label="This is a discount" description="Takes money off the bill" />
+                    <Toggle checked={r.amount.startsWith('-')} onChange={(on) => update(r.id, { amount: (on ? '-' : '') + r.amount.replace(/^-/, '') })} label="This is a discount" description="Only if the receipt shows one, like $16 off or 10% off. Type the dollars taken off." />
                     <div className="flex justify-end">{modePicker(r, idx)}</div>
                   </>
                 ) : (
