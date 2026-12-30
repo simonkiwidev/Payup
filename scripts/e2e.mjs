@@ -329,6 +329,22 @@ assert.equal(await pmal.getByLabel('My percent of Laksa').inputValue(), '80');
 await pmal.getByRole('button', { name: 'Done' }).click();
 await pa.getByRole('button', { name: 'Got the money from Malindi' }).click();
 await pmal.getByText('Paid and confirmed by Simon').waitFor({ timeout: 20000 });
+// anyone can split an item, not only the person who paid
+await pmal.getByRole('button', { name: 'Who had Laksa?' }).click();
+await pmal.getByRole('button', { name: /^How it's split/ }).click();
+await pmal.getByRole('button', { name: 'How Shares works' }).click();
+await pmal.getByText('Splits this item into portions.').waitFor();
+await pmal.waitForTimeout(3000); // let the toast go
+await shot(pmal, '18h-info');
+await pmal.getByRole('option', { name: /Equally/ }).click();
+await pmal.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+await pmal.getByText('Simon, you', { exact: true }).waitFor();
+await pmal.getByRole('button', { name: 'Who had Laksa?' }).click();
+await pmal.getByRole('button', { name: /^How it's split/ }).click();
+await pmal.getByRole('option', { name: /Percentage/ }).click();
+await pmal.getByLabel('Simon percent').fill('20');
+await pmal.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+await pmal.getByText('Simon 20%, you 80%').waitFor();
 await mal.close();
 await bctx.close();
 await pa.goto(tripUrl);

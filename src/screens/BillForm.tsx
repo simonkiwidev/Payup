@@ -30,7 +30,7 @@ interface Row {
   claims: Record<string, string>;
 }
 
-const modeOptions = ITEM_MODES.map((m) => ({ value: m.id, label: m.label, hint: m.hint }));
+const modeOptions = ITEM_MODES.map((m) => ({ value: m.id, label: m.label, hint: m.hint, info: m.info }));
 
 export default function BillForm() {
   const { groupId, expenseId } = useParams();

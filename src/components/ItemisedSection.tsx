@@ -1,10 +1,11 @@
-import { Check, ListChecks, Send } from 'lucide-react';
+import { Check, ListChecks, Pencil, Send } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { sendClaimRequest } from '../data/api';
 import { computeItemised, itemList } from '../lib/itemised';
 import { formatMoney } from '../lib/money';
 import type { Expense, Group, Member } from '../lib/types';
+import { AssignSheet } from './AssignSheet';
 import { useToast } from './toast';
 import { Avatar, Button, Modal, SectionTitle, cx } from './ui';
 
@@ -19,6 +20,7 @@ export function ItemisedSection({ group, members, e, me }: { group: Group; membe
   const waitingFor = req ? req.to.filter((m) => it.done?.[m] !== req.id) : [];
   const ticked = (m: string) => itemList(it).some((i) => (i.claims?.[m] ?? 0) > 0);
   const [asking, setAsking] = useState(false);
+  const [assigning, setAssigning] = useState<string | null>(null);
   const others = it.people.filter((p) => p !== me);
   const [to, setTo] = useState<string[]>([]);
 
@@ -40,7 +42,8 @@ export function ItemisedSection({ group, members, e, me }: { group: Group; membe
             const per = res.perItem[item.id];
             const who = Object.keys(per?.shares ?? {}).filter((m) => per.shares[m] && item.mode !== 'bill');
             return (
-              <li key={item.id} className="flex items-start gap-3 py-2">
+              <li key={item.id} className="relative flex items-start gap-3 py-2">
+                {me && item.mode !== 'bill' && <button type="button" onClick={() => setAssigning(item.id)} className="absolute inset-0" aria-label={`Who had ${item.name}?`} />}
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold">{item.name}</span>
                   <span className="block text-[13px] text-ink2">
@@ -49,6 +52,7 @@ export function ItemisedSection({ group, members, e, me }: { group: Group; membe
                   </span>
                 </span>
                 <span className="tabular">{formatMoney(item.amount, cur)}</span>
+                {me && item.mode !== 'bill' && <Pencil size={16} className="mt-1 shrink-0 text-ink2" aria-hidden />}
               </li>
             );
           })}
@@ -72,6 +76,8 @@ export function ItemisedSection({ group, members, e, me }: { group: Group; membe
           )}
         </div>
       </div>
+
+      {assigning && me && it.items[assigning] && <AssignSheet group={group} members={members} bill={e} item={it.items[assigning]} me={me} onClose={() => setAssigning(null)} />}
 
       <Modal
         open={asking}

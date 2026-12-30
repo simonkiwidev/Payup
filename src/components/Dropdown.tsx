@@ -1,11 +1,13 @@
-import { Check, ChevronDown } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Check, ChevronDown, Info } from 'lucide-react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cx } from './ui';
 
 export interface DropdownOption {
   value: string;
   label: string;
   hint?: string;
+  /** a longer explanation, shown by an "i" button beside the option */
+  info?: string;
 }
 
 /**
@@ -36,14 +38,18 @@ export function Dropdown({
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  const [info, setInfo] = useState<string | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const id = useId();
+  // stable, so it scrolls once when the explanation appears and not on every re-render
+  const reveal = useCallback((el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' }), []);
   const selected = options.find((o) => o.value === value);
 
   const openList = () => {
     setActive(Math.max(0, options.findIndex((o) => o.value === value)));
+    setInfo(null);
     setOpen(true);
   };
   const choose = (i: number) => {
@@ -83,6 +89,8 @@ export function Dropdown({
   }, [active, open]);
 
   const onKey = (e: React.KeyboardEvent) => {
+    // the "i" buttons handle their own Enter and Space
+    if ((e.target as HTMLElement).dataset.info && e.key !== 'Escape') return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       if (!open) openList();
@@ -105,7 +113,7 @@ export function Dropdown({
       e.stopPropagation();
       setOpen(false);
       btn.current?.focus();
-    } else if (e.key === 'Tab' && open) {
+    } else if (e.key === 'Tab' && open && !options.some((o) => o.info)) {
       setOpen(false);
     } else if (open && e.key.length === 1 && /\S/.test(e.key)) {
       const i = options.findIndex((o, k) => k > active && o.label.toLowerCase().startsWith(e.key.toLowerCase()));
@@ -138,26 +146,39 @@ export function Dropdown({
           aria-label={label}
           aria-activedescendant={`${id}-${active}`}
           className={cx(
-            compact ? 'absolute right-0 w-64' : 'relative',
-            'anim-fade z-10 mt-1 max-h-72 overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-1 shadow-xl outline-none',
+            compact ? 'absolute right-0 w-64 max-h-96' : 'relative max-h-72',
+            'anim-fade z-10 mt-1 overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-1 shadow-xl outline-none',
           )}
         >
           {options.map((o, i) => (
-            <li
-              key={o.value}
-              id={`${id}-${i}`}
-              data-i={i}
-              role="option"
-              aria-selected={o.value === value}
-              onPointerEnter={() => setActive(i)}
-              onClick={() => choose(i)}
-              className={cx('flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-3 py-2', i === active && 'bg-surface2')}
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block font-semibold">{o.label}</span>
-                {o.hint && <span className="block text-[12px] text-ink2">{o.hint}</span>}
-              </span>
-              {o.value === value && <Check size={18} className="shrink-0 text-primary-text" aria-hidden />}
+            <li key={o.value} role="presentation">
+              <div role="presentation" className={cx('flex items-center rounded-xl', i === active && 'bg-surface2')}>
+                <div
+                  id={`${id}-${i}`}
+                  data-i={i}
+                  role="option"
+                  aria-selected={o.value === value}
+                  onPointerEnter={() => setActive(i)}
+                  onClick={() => choose(i)}
+                  className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold">{o.label}</span>
+                    {o.hint && <span className="block text-[12px] text-ink2">{o.hint}</span>}
+                  </span>
+                  {o.value === value && <Check size={18} className="shrink-0 text-primary-text" aria-hidden />}
+                </div>
+                {o.info && (
+                  <button type="button" data-info="1" aria-label={`How ${o.label} works`} aria-expanded={info === o.value} onClick={() => setInfo((v) => (v === o.value ? null : o.value))} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-primary-text">
+                    <Info size={20} aria-hidden />
+                  </button>
+                )}
+              </div>
+              {o.info && info === o.value && (
+                <p ref={reveal} className="mx-1 mb-1 rounded-xl border border-line p-3 text-[13px]">
+                  {o.info}
+                </p>
+              )}
             </li>
           ))}
         </ul>

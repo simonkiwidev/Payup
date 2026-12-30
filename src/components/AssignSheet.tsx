@@ -7,14 +7,16 @@ import type { BillItem, Expense, Group, ItemMode, Member } from '../lib/types';
 import { Dropdown } from './Dropdown';
 import { Avatar, Button, Modal, cx, inputCls } from './ui';
 
-const MODES = ITEM_MODES.filter((m) => m.id !== 'bill').map((m) => ({ value: m.id, label: m.label, hint: m.hint }));
+const MODES = ITEM_MODES.filter((m) => m.id !== 'bill').map((m) => ({ value: m.id, label: m.label, hint: m.hint, info: m.info }));
 
-/** For the person who paid: say who had an item, including someone who isn't on the bill yet. */
+/** Anyone on the bill can say who had an item, including someone who isn't on it yet. */
 export function AssignSheet({ group, members, bill, item, me, onClose }: { group: Group; members: Member[]; bill: Expense; item: BillItem; me: string; onClose: () => void }) {
   const cur = bill.currency;
   const [mode, setMode] = useState<ItemMode>(item.mode);
   const [claims, setClaims] = useState<TypedClaims>(() => Object.fromEntries(Object.entries(item.claims ?? {}).map(([id, v]) => [id, item.mode === 'exact' ? toDecimalString(v, cur) : String(v)])));
   const [name, setName] = useState('');
+  // only what was changed here is saved, so ticks made while this is open survive
+  const [opened] = useState(item);
   const nameOf = (m: Member) => (m.id === me ? 'Me' : m.name);
   const tooMuch = mode === 'percent' && percentTotal(claims) > 100.1;
 
@@ -24,7 +26,7 @@ export function AssignSheet({ group, members, bill, item, me, onClose }: { group
       const n = mode === 'exact' ? (parseMoney(v || '0', cur) ?? 0) : Number((v || '0').replace(',', '.'));
       if (n > 0) out[id] = n;
     }
-    assignItem(group, members, bill, item.id, mode, out, me);
+    assignItem(group, members, bill, opened, mode, out, me);
     onClose();
   };
   const add = () => {
@@ -47,6 +49,8 @@ export function AssignSheet({ group, members, bill, item, me, onClose }: { group
         </Button>
       }
     >
+      {/* tall enough for the list of ways to split, and its explanations */}
+      <div className="min-h-[27rem]">
       <div className="mb-3 flex items-center justify-between gap-3">
         <span className="money text-[24px] font-bold">{formatMoney(item.amount, cur)}</span>
         <Dropdown
@@ -110,6 +114,7 @@ export function AssignSheet({ group, members, bill, item, me, onClose }: { group
           <UserPlus size={18} aria-hidden /> Add
         </Button>
       </form>
+      </div>
     </Modal>
   );
 }

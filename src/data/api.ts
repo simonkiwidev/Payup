@@ -6,7 +6,7 @@ import { randomId } from '../lib/id';
 import { formatMoney } from '../lib/money';
 import { dueOccurrences, parseISO, todayISO } from '../lib/dates';
 import { prefs } from '../lib/prefs';
-import type { Activity, Expense, Group, GroupType, ItemMode, Member, PaymentDetail } from '../lib/types';
+import type { Activity, BillItem, Expense, Group, GroupType, ItemMode, Member, PaymentDetail } from '../lib/types';
 
 /**
  * Writes are fire-and-forget: Firestore applies them to the local cache immediately
@@ -425,17 +425,16 @@ export function confirmPayments(group: Group, members: Member[], payments: Expen
   bg(b.commit(), 'confirm payment');
 }
 
-/** The payer says who had an item. Only what changed is written, so other people's ticks survive. */
-export function assignItem(group: Group, members: Member[], e: Expense, itemId: string, mode: ItemMode, claims: Record<string, number>, me: string) {
-  const item = e.itemised!.items[itemId];
-  const path = `itemised.items.${itemId}`;
+/** Someone says who had an item. Only what changed is written, so other people's ticks survive. */
+export function assignItem(group: Group, members: Member[], e: Expense, was: BillItem, mode: ItemMode, claims: Record<string, number>, me: string) {
+  const path = `itemised.items.${was.id}`;
   const patch: Record<string, unknown> = { updatedAt: Date.now(), updatedBy: me };
-  if (mode !== item.mode) {
+  if (mode !== was.mode) {
     patch[`${path}.mode`] = mode;
     patch[`${path}.claims`] = claims;
   } else {
-    for (const id of new Set([...Object.keys(item.claims ?? {}), ...Object.keys(claims)])) {
-      if ((item.claims?.[id] ?? 0) !== (claims[id] ?? 0)) patch[`${path}.claims.${id}`] = claims[id] ? claims[id] : deleteField();
+    for (const id of new Set([...Object.keys(was.claims ?? {}), ...Object.keys(claims)])) {
+      if ((was.claims?.[id] ?? 0) !== (claims[id] ?? 0)) patch[`${path}.claims.${id}`] = claims[id] ? claims[id] : deleteField();
     }
   }
   const joining = Object.keys(claims).filter((id) => !e.itemised!.people.includes(id));
@@ -443,7 +442,7 @@ export function assignItem(group: Group, members: Member[], e: Expense, itemId: 
   const b = writeBatch(db);
   b.update(doc(db, 'groups', group.id, 'expenses', e.id), patch);
   const who = Object.keys(claims).map((id) => nameOf(members, id)).join(', ');
-  logActivity(b, group.id, { type: 'expense_edited', memberId: me, expenseId: e.id, summary: `${nameOf(members, me)} put “${item.name}” down for ${who || 'nobody'} on “${e.description}”` });
+  logActivity(b, group.id, { type: 'expense_edited', memberId: me, expenseId: e.id, summary: `${nameOf(members, me)} put “${was.name}” down for ${who || 'nobody'} on “${e.description}”` });
   bg(b.commit(), 'assign item');
 }
 

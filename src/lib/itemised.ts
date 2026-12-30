@@ -1,12 +1,12 @@
 import { allocate, sum } from './money';
 import type { BillItem, Expense, Itemised } from './types';
 
-export const ITEM_MODES: { id: BillItem['mode']; label: string; hint: string }[] = [
-  { id: 'equal', label: 'Equally', hint: 'shared equally by everyone ticked' },
-  { id: 'percent', label: 'Percentage', hint: 'e.g. one person 20%, someone else 80%' },
-  { id: 'shares', label: 'Shares', hint: 'e.g. 2 shares for someone who had double' },
-  { id: 'exact', label: 'Exact amounts', hint: 'type what each person had' },
-  { id: 'bill', label: '% of bill', hint: 'shared between everyone automatically, by how much each person had' },
+export const ITEM_MODES: { id: BillItem['mode']; label: string; hint: string; info: string }[] = [
+  { id: 'equal', label: 'Equally', hint: 'shared equally by everyone ticked', info: 'Splits this item evenly between everyone ticked. For example, a $30 pizza ticked by 3 people is $10 each.' },
+  { id: 'percent', label: 'Percentage', hint: 'e.g. one person 20%, someone else 80%', info: 'You choose what percent of this item each person pays. For example, one person pays 20% and someone else pays 80%.' },
+  { id: 'shares', label: 'Shares', hint: 'e.g. 2 shares for someone who had double', info: 'Splits this item into portions. For example, if one person has 2 shares and another has 1, the first pays two thirds and the second pays one third.' },
+  { id: 'exact', label: 'Exact amounts', hint: 'type what each person had', info: 'You type how much of this item each person pays. For example, $12 for one person and $8 for another.' },
+  { id: 'bill', label: '% of bill', hint: 'shared between everyone automatically, by how much each person had', info: "Splits this item (like tax, tip, or service charges) based on each person's share of the bill. For example, if someone owes 60% of the subtotal, they'll pay 60% of this charge." },
 ];
 
 export function itemList(it: Itemised | undefined): BillItem[] {

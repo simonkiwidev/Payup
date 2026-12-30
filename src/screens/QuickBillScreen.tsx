@@ -314,7 +314,7 @@ export default function QuickBillScreen() {
       {assigning && it.items[assigning] && <AssignSheet group={group} members={members} bill={bill} item={it.items[assigning]} me={me} onClose={() => setAssigning(null)} />}
 
       <SectionTitle>Items</SectionTitle>
-      {iPaid && <p className="-mt-1 px-5 pb-2 text-[14px] text-ink2">Tap an item to say who had it.</p>}
+      <p className="-mt-1 px-5 pb-2 text-[14px] text-ink2">Tap an item to split it or say who had it.</p>
       <ItemList bill={bill} res={res} me={me} iPaid={iPaid} showLeft={iPaid || nudged} nameOf={(id) => (id === me ? 'you' : nm(id))} flaggedBy={flaggedBy} onAssign={setAssigning} onFlag={(itemId, on) => flagItem(group, members, bill, itemId, me, on)} />
       {st.unclaimed > 0 && (
         <p className="mx-4 mt-2 rounded-2xl bg-surface2 p-3 text-[14px]">
@@ -366,7 +366,7 @@ function ItemList({ bill, res, me, iPaid, showLeft, nameOf, flaggedBy, onFlag, o
         return (
           <li key={item.id} className={cx('p-3', isMine && 'bg-primary text-white', isLeft && 'bg-accent text-accent-ink')}>
             <div className="relative flex items-start gap-3">
-              {iPaid && item.mode !== 'bill' && <button type="button" onClick={() => onAssign(item.id)} className="absolute -inset-3" aria-label={`Who had ${item.name}?`} />}
+              {me && item.mode !== 'bill' && <button type="button" onClick={() => onAssign(item.id)} className="absolute -inset-3" aria-label={`Who had ${item.name}?`} />}
               <span className="min-w-0 flex-1">
                 {isMine && (
                   <span className="mb-0.5 flex items-center gap-1 text-[12px] font-bold tracking-wider uppercase">
@@ -380,10 +380,10 @@ function ItemList({ bill, res, me, iPaid, showLeft, nameOf, flaggedBy, onFlag, o
                 </span>
               </span>
               <span className="tabular font-semibold">{formatMoney(item.amount, cur)}</span>
-              {iPaid && item.mode !== 'bill' && <Pencil size={16} className="mt-1 shrink-0" aria-hidden />}
+              {me && item.mode !== 'bill' && <Pencil size={16} className="mt-1 shrink-0" aria-hidden />}
             </div>
             {(flags.length > 0 || !iPaid) && (
-              <div className="mt-1 flex items-center gap-2">
+              <div className="relative mt-1 flex items-center gap-2">
                 {flags.length > 0 && (
                   <span className="inline-flex items-center gap-1 text-[13px] font-semibold">
                     <AlertTriangle size={14} aria-hidden /> {flags.map(nameOf).join(', ')} {flags.length === 1 && flags[0] !== me ? 'says' : 'say'} this looks wrong
