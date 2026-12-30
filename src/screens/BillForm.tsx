@@ -328,19 +328,25 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
                 <input className={cx(inputCls, 'text-[17px] font-semibold')} aria-label={`Item ${idx + 1} name`} placeholder="Item" value={r.name} maxLength={60} onChange={(e) => update(r.id, { name: e.target.value })} />
                 <div className="flex items-center gap-2">
                   <div className="flex min-w-0 flex-1 items-center rounded-2xl border border-line bg-surface px-3 focus-within:border-primary">
-                    <span className="text-ink2" aria-hidden>{r.amount.startsWith('-') ? '−' : ''}{sym}</span>
-                    <input className="min-w-0 flex-1 bg-transparent py-3 pl-1 text-right font-semibold outline-none tabular" inputMode="decimal" aria-label={`Item ${idx + 1} amount`} placeholder="0.00" value={r.amount.replace(/^-/, '')} onChange={(e) => update(r.id, { amount: (r.mode === 'bill' && (r.amount.startsWith('-') || e.target.value.includes('-')) ? '-' : '') + e.target.value.replace(/[^\d.,]/g, '') })} />
+                    <span className="text-ink2" aria-hidden>{sym}</span>
+                    <input className="min-w-0 flex-1 bg-transparent py-3 pl-1 text-right font-semibold outline-none tabular" inputMode="decimal" aria-label={`Item ${idx + 1} amount`} placeholder="0.00" value={r.amount} onChange={(e) => update(r.id, { amount: e.target.value.replace(/[^\d.,-]/g, '') })} />
                   </div>
                   <button type="button" onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full" aria-label={`Remove item ${idx + 1}`}>
                     <Trash2 size={18} aria-hidden />
                   </button>
                 </div>
                 {r.mode === 'bill' ? (
-                  <>
-                    <p className="text-[14px] text-ink2">For tax, service, tips or a discount (not a dish). It's shared by how much each person had, so whoever ate more pays more of it.</p>
-                    <Toggle checked={r.amount.startsWith('-')} onChange={(on) => update(r.id, { amount: (on ? '-' : '') + r.amount.replace(/^-/, '') })} label="This is a discount" description="Only if the receipt shows one, like $16 off or 10% off. Type the dollars taken off." />
-                    <div className="flex justify-end">{modePicker(r, idx)}</div>
-                  </>
+                  // everyone's on it automatically, including people who join later
+                  <div className="flex flex-wrap items-center gap-2">
+                    {people.map((pid) => (
+                      <span key={pid} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-sel py-1 pr-3 pl-1 text-[14px] font-semibold text-ink ring-2 ring-primary">
+                        <Avatar member={members.find((x) => x.id === pid)} size={28} />
+                        {pid === me ? 'Mine' : nameOf(pid)}
+                        {per?.shares[pid] ? <span className="font-normal tabular">{formatMoney(per.shares[pid], currency)}</span> : <Check size={14} aria-hidden />}
+                      </span>
+                    ))}
+                    <div className="ml-auto">{modePicker(r, idx)}</div>
+                  </div>
                 ) : (
                   <div className="flex flex-wrap items-center gap-2">
                     {people.map((pid) => {

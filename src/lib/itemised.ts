@@ -6,7 +6,7 @@ export const ITEM_MODES: { id: BillItem['mode']; label: string; hint: string }[]
   { id: 'percent', label: 'Percentage', hint: 'e.g. one person 20%, someone else 80%' },
   { id: 'shares', label: 'Shares', hint: 'e.g. 2 shares for someone who had double' },
   { id: 'exact', label: 'Exact amounts', hint: 'type what each person had' },
-  { id: 'bill', label: '% of bill', hint: 'only for tax, service, tips or a discount' },
+  { id: 'bill', label: '% of bill', hint: 'shared between everyone automatically, by how much each person had' },
 ];
 
 export function itemList(it: Itemised | undefined): BillItem[] {

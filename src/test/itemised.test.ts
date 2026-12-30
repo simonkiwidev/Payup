@@ -98,3 +98,10 @@ describe('percentage of one item', () => {
     expect(toggleClaim('percent', two, 'b')).toEqual({ a: '100' });
   });
 });
+
+it('% of bill includes someone who joins later without anyone adding them to it', () => {
+  const items = [item('Rice', 1000, 'equal', { simon: 1 }), item('Soup', 1000, 'equal'), item('GST', 200, 'bill')];
+  expect(computeItemised(bill(items), paidBySimon).totals).toEqual({ simon: 2200 });
+  items[1].claims = { zoe: 1 };
+  expect(computeItemised(bill(items), paidBySimon).totals).toEqual({ simon: 1100, zoe: 1100 });
+});

@@ -376,7 +376,7 @@ function ItemList({ bill, res, me, iPaid, showLeft, nameOf, flaggedBy, onFlag, o
                 {isLeft && <span className="mb-0.5 block text-[12px] font-bold tracking-wider uppercase">{whoHad.length ? 'Partly claimed' : 'Not claimed'}</span>}
                 <span className={cx('block font-semibold', (isMine || isLeft) && 'text-[17px]')}>{item.name}</span>
                 <span className={cx('block text-[13px]', soft)}>
-                  {item.mode === 'bill' ? '% of bill: shared in proportion' : whoHad.length ? whoHad.map((m) => nameOf(m) + (item.mode === 'percent' ? ` ${item.claims[m]}%` : '')).join(', ') : isLeft ? 'Nobody has ticked this' : <b className="text-ink">Not claimed yet</b>}
+                  {item.mode === 'bill' ? '% of bill: shared between everyone' : whoHad.length ? whoHad.map((m) => nameOf(m) + (item.mode === 'percent' ? ` ${item.claims[m]}%` : '')).join(', ') : isLeft ? 'Nobody has ticked this' : <b className="text-ink">Not claimed yet</b>}
                 </span>
               </span>
               <span className="tabular font-semibold">{formatMoney(item.amount, cur)}</span>
