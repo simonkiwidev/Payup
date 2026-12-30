@@ -61,7 +61,7 @@ function level(canvas: HTMLCanvasElement, deg: number): HTMLCanvasElement {
  * compared with the average around it, which removes shadows, creases and dark backgrounds.
  * This matters far more for phone photos than anything else.
  */
-async function prepare(file: Blob): Promise<{ grey: HTMLCanvasElement; flat: HTMLCanvasElement }> {
+async function prepare(file: Blob): Promise<{ grey: HTMLCanvasElement; flat: HTMLCanvasElement; deg: number }> {
   const img = await createImageBitmap(file, { imageOrientation: 'from-image' } as ImageBitmapOptions);
   const scale = 2200 / Math.max(img.width, img.height);
   const w = Math.round(img.width * scale);
@@ -103,7 +103,32 @@ async function prepare(file: Blob): Promise<{ grey: HTMLCanvasElement; flat: HTM
   }
   ctx.putImageData(data, 0, 0);
   const deg = skewAngle(c);
-  return { flat: level(c, deg), grey: level(plain, deg) };
+  return { flat: level(c, deg), grey: level(plain, deg), deg };
+}
+
+/**
+ * The photo as a JPEG for AI reading, turned so the printed rows are level. On a tilted photo the AI
+ * matches prices and quantities to the row above or below. Nothing is cut off by turning it.
+ */
+export async function straightPhoto(file: Blob, size = 2000): Promise<Blob> {
+  const img = await createImageBitmap(file, { imageOrientation: 'from-image' } as ImageBitmapOptions);
+  const deg = await prepare(file).then((p) => p.deg, () => 0);
+  const rad = (-deg * Math.PI) / 180;
+  const w = Math.abs(img.width * Math.cos(rad)) + Math.abs(img.height * Math.sin(rad));
+  const h = Math.abs(img.width * Math.sin(rad)) + Math.abs(img.height * Math.cos(rad));
+  const scale = Math.min(1, size / Math.max(w, h));
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * scale);
+  c.height = Math.round(h * scale);
+  const ctx = c.getContext('2d')!;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.translate(c.width / 2, c.height / 2);
+  ctx.rotate(rad);
+  ctx.scale(scale, scale);
+  ctx.drawImage(img, -img.width / 2, -img.height / 2);
+  return new Promise((ok, fail) => c.toBlob((b) => (b ? ok(b) : fail(new Error('image'))), 'image/jpeg', 0.88));
 }
 
 export async function readReceiptImage(file: Blob, onProgress?: (p: OcrProgress) => void): Promise<string> {

@@ -201,10 +201,7 @@ function BillCard({ row, st }: { row: Row; st: BillStatus }) {
   const { group: g, me, myBalance } = row;
   const iPaid = st.payer === me;
   const mine = st.people.find((p) => p.id === me);
-  const uid = useStore().uid;
   const [deleting, setDeleting] = useState(false);
-  // a bill is deleted for everyone, so only whoever made or paid it can
-  const canDelete = iPaid || g.createdBy === uid;
   const line = st.done
     ? 'Done: everyone has paid'
     : iPaid
@@ -216,7 +213,7 @@ function BillCard({ row, st }: { row: Row; st: BillStatus }) {
           : '';
   return (
     <>
-    <SwipeRow className="rounded-[22px]" disabled={!canDelete} onDelete={() => setDeleting(true)}>
+    <SwipeRow className="rounded-[22px]" onDelete={() => setDeleting(true)}>
     <Link to={`/b/${g.id}`} className="card flex items-center gap-4 p-4 active:scale-[0.99]">
       <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[18px] bg-sel text-[28px]" aria-hidden>
         🧾

@@ -18,6 +18,8 @@ export interface StoreState {
   account: AccountInfo | null;
   authError: string | null;
   groupsLoaded: boolean;
+  /** groups and bills I deleted for myself; opening the link again brings one back */
+  hiddenIds: string[];
   /** signed in for the first time just now, so there are no groups to wait for */
   fresh: boolean;
   groups: Group[];
@@ -39,6 +41,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
   const [groups, setGroups] = useState<Group[]>([]);
   const [groupsLoaded, setGroupsLoaded] = useState(false);
+  const [hiddenIds, setHiddenIds] = useState<string[]>([]);
   const [fresh, setFresh] = useState(false);
   const [members, setMembers] = useState<Record<string, Member[]>>({});
   const [expenses, setExpenses] = useState<Record<string, Expense[]>>({});
@@ -91,7 +94,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       (snap) => {
         const gs = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Group, 'id'>) }));
         gs.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
-        setGroups(gs);
+        const hidden = (g: Group) => Boolean(g.hiddenBy?.includes(uid));
+        setGroups(gs.filter((g) => !hidden(g)));
+        setHiddenIds(gs.filter(hidden).map((g) => g.id));
         setGroupsLoaded(true);
       },
       (err) => {
@@ -192,8 +197,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<StoreState>(
-    () => ({ uid, account, authError, groups, groupsLoaded, fresh, members, expenses, activity, loadedGroups }),
-    [uid, account, authError, groups, groupsLoaded, fresh, members, expenses, activity, loadedGroups],
+    () => ({ uid, account, authError, groups, groupsLoaded, hiddenIds, fresh, members, expenses, activity, loadedGroups }),
+    [uid, account, authError, groups, groupsLoaded, hiddenIds, fresh, members, expenses, activity, loadedGroups],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

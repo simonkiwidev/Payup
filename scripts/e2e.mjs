@@ -345,6 +345,17 @@ await pmal.getByRole('option', { name: /Percentage/ }).click();
 await pmal.getByLabel('Simon percent').fill('20');
 await pmal.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
 await pmal.getByText('Simon 20%, you 80%').waitFor();
+// a guest deletes their own copy: the payer keeps the bill, and the link brings it back
+await pmal.getByRole('button', { name: 'Delete bill' }).click();
+await pmal.getByText('from your app only').waitFor();
+await pmal.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+await pmal.getByText('Bill deleted').waitFor();
+await pmal.waitForTimeout(1000);
+assert.equal(await pmal.getByText('Noodle Bar').count(), 0);
+await pa.reload();
+await pa.getByRole('button', { name: 'Who had Laksa?' }).waitFor({ timeout: 20000 });
+await pmal.goto(billUrl);
+await pmal.getByRole('button', { name: 'Who had Laksa?' }).waitFor({ timeout: 20000 });
 await mal.close();
 await bctx.close();
 await pa.goto(tripUrl);

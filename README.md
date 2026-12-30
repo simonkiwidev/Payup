@@ -120,7 +120,7 @@ The reader files (~7 MB) are copied from `node_modules` into `public/tesseract/`
 The yellow **Split a bill** card on the home screen (also a long-press shortcut on the app icon on Android) scans or takes a receipt, then gives you one link to send. Friends tap it and it opens straight on the bill in whatever browser they're in, Messenger and Instagram included (no "open in the app" step for bill links). They tap their name if you've added it (or type it), tick what they had, see their share with tax and service, see your payment details, and tap **I've paid**.
 - A bill is a small group of its own (`kind: 'bill'`) with one itemised expense, so it reuses the itemised maths, live sync and invite rules. Bills are listed under **Recent bills** and move to **Past bills** when every item is claimed and every payment is confirmed. **I've paid** from a guest is stored with `confirmed: false` until the payer taps **Confirm**; **Got the money** from the payer is confirmed straight away. Payments without the field count as confirmed.
 - Anyone on the bill can tap an item to split it or say who had it, including someone new (the **i** beside each way of splitting explains it). The payer can also add people under Everyone. They count towards your overall balance.
-- **Deleting:** swipe a bill or group card left, or use **Delete bill** at the bottom of a bill (groups also have it in Group settings). It asks first, and deletes for everyone, so only whoever made or paid a bill can delete it. Needs a connection.
+- **Deleting:** swipe a bill or group card left, or use **Delete bill** at the bottom of a bill (groups also have it in Group settings). It asks first. Everyone has their own copy: deleting hides it for you only (`hiddenBy` on the group), and opening the link again brings it back. When whoever made or paid a split bill deletes it, it goes for everyone. When the last person deletes a group, its data is deleted too.
 - Only the payer edits item names and prices; friends can tap **Looks wrong?** on an item, which the payer sees with a **Fix** button.
 - **I've paid** records a payment that waits for the payer to confirm it; either of them can undo it. The payer can also tap **Got the money** for someone who paid in cash.
 - Names are optional: add them on the bill, or people type their own. Whoever ticks something joins the bill (for "split unclaimed between everyone").
@@ -171,6 +171,7 @@ After a scan, **Not right? Try AI reading** sends the photo to the app's own Clo
 (`worker/ai.js`), which reads it with a Workers AI vision model. The `ai` binding in `wrangler.jsonc`
 is all the setup there is.
 
+- The photo is straightened first (`straightPhoto` in `src/lib/ocr.ts`): on a tilted photo the model matches prices to the wrong row. If the lines don't add up to the total, the worker shows the model the difference and asks again, then tries the second model, and keeps the closest answer. That uses up to three readings of the daily allowance. A currency is only accepted if its code or symbol is printed.
 - Only people using the app can call it (their Firebase sign-in token is checked), at most 5 times a minute each.
 - Workers AI has a free allowance of 10,000 "neurons" a day for the whole account. On the free plan
   it simply stops until the next day (00:00 UTC). **On the Workers Paid plan, use beyond that is billed.**

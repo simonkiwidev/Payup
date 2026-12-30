@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useOnline } from '../components/OfflineBanner';
 import { Avatar, Button, EmptyState, Header, Screen, SkeletonList, inputCls } from '../components/ui';
-import { addMember, claimMember, joinGroup, refreshConnection } from '../data/api';
+import { addMember, claimMember, joinGroup, refreshConnection, restoreMyCopy } from '../data/api';
 import { useGroupData, useStore } from '../data/store';
 import { prefs } from '../lib/prefs';
 import { formatMoney } from '../lib/money';
@@ -25,6 +25,7 @@ export default function JoinScreen() {
   const [newName, setNewName] = useState(prefs.getName());
   const [justPicked, setJustPicked] = useState(false);
   const tried = useRef(false);
+  const hidden = store.hiddenIds.includes(groupId ?? '');
   const alreadyMember = store.groups.some((g) => g.id === groupId);
 
   // Phones open links in a browser, never in the installed web app. Steer people back to the app.
@@ -41,12 +42,12 @@ export default function JoinScreen() {
   useEffect(() => {
     if (gated || !store.uid || !(store.groupsLoaded || store.fresh) || alreadyMember || tried.current || !groupId || !online) return;
     tried.current = true;
-    joinGroup(groupId, code).catch((e: { code?: string; message?: string }) => {
+    (hidden ? restoreMyCopy(groupId) : joinGroup(groupId, code)).catch((e: { code?: string; message?: string }) => {
       console.error(e);
       setError(e?.code === 'permission-denied' || e?.code === 'not-found' ? 'This invite link is invalid or has expired. Ask for a new one.' : "Couldn't join right now. Check your connection and try again.");
       tried.current = false;
     });
-  }, [gated, store.uid, store.groupsLoaded, store.fresh, alreadyMember, groupId, code, online]);
+  }, [gated, store.uid, store.groupsLoaded, store.fresh, alreadyMember, hidden, groupId, code, online]);
 
   // Phones sometimes leave a connection hanging. Rather than sit there, start a new one and
   // offer a reload.

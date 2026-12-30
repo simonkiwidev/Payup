@@ -2,11 +2,11 @@ import { Archive, ArchiveRestore, ChevronRight, Copy, Link2, Pencil, Plus, QrCod
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useOnline } from '../components/OfflineBanner';
 import { ColorPicker, CurrencyPicker, EmojiPicker } from '../components/pickers';
 import { useToast } from '../components/toast';
 import { Avatar, Button, Confirm, Field, Header, IconButton, Modal, Screen, SectionTitle, SkeletonList, inputCls } from '../components/ui';
-import { addMember, claimMember, deleteGroup, relabelGroupCurrency, updateGroup, updateMember } from '../data/api';
+import { DeleteSplit } from '../components/DeleteSplit';
+import { addMember, claimMember, relabelGroupCurrency, updateGroup, updateMember } from '../data/api';
 import { useGroupData } from '../data/store';
 import { currencyName } from '../lib/currencies';
 import { shareText } from '../lib/share';
@@ -19,7 +19,6 @@ export default function GroupSettings() {
   const { groupId } = useParams();
   const nav = useNavigate();
   const toast = useToast();
-  const online = useOnline();
   const { group, members, allExpenses, me, groupsLoaded, loaded } = useGroupData(groupId);
   const [name, setName] = useState('');
   const [pickCur, setPickCur] = useState(false);
@@ -28,8 +27,6 @@ export default function GroupSettings() {
   const [editing, setEditing] = useState<Member | null>(null);
   const [qr, setQr] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleteText, setDeleteText] = useState('');
-  const [deleting, setDeleting] = useState(false);
   const [pickRelabel, setPickRelabel] = useState(false);
   const [relabelTo, setRelabelTo] = useState<string | null>(null);
 
@@ -181,10 +178,9 @@ export default function GroupSettings() {
         <Button variant="secondary" block onClick={() => { updateGroup(group.id, { archived: !group.archived }, me, `${myName} ${group.archived ? 'unarchived' : 'archived'} the group`); toast(group.archived ? 'Unarchived' : 'Archived'); }}>
           {group.archived ? <ArchiveRestore size={18} aria-hidden /> : <Archive size={18} aria-hidden />} {group.archived ? 'Unarchive group' : 'Archive group'}
         </Button>
-        <Button variant="danger" block onClick={() => setConfirmDelete(true)} disabled={!online}>
+        <Button variant="danger" block onClick={() => setConfirmDelete(true)}>
           <Trash2 size={18} aria-hidden /> Delete group
         </Button>
-        {!online && <p className="text-[13px] text-ink2">Deleting needs a connection.</p>}
       </div>
 
       <CurrencyPicker open={pickCur} value={group.currency} onClose={() => setPickCur(false)} onPick={(c) => updateGroup(group.id, { currency: c }, me, `${myName} changed the currency to ${c}`)} />
@@ -216,35 +212,7 @@ export default function GroupSettings() {
           }
         }}
       />
-      <Confirm
-        open={confirmDelete}
-        onClose={() => { setConfirmDelete(false); setDeleteText(''); }}
-        title="Delete this group?"
-        confirmLabel={deleting ? 'Deleting…' : 'Delete forever'}
-        danger
-        onConfirm={async () => {
-          if (deleteText.trim().toLowerCase() !== 'delete' || deleting) return;
-          setDeleting(true);
-          try {
-            await deleteGroup(group.id);
-            toast('Group deleted');
-            nav('/', { replace: true });
-          } catch (e) {
-            console.error(e);
-            toast("Couldn't delete the group", undefined, 'error');
-            setDeleting(false);
-          }
-        }}
-        body={
-          <div className="space-y-3">
-            <p>This deletes “{group.name}”, all its expenses and history for everyone. It can’t be undone. Consider archiving instead.</p>
-            <label className="block">
-              <span className="text-[13px] font-semibold">Type DELETE to confirm</span>
-              <input className={inputCls} value={deleteText} onChange={(e) => setDeleteText(e.target.value)} autoCapitalize="characters" />
-            </label>
-          </div>
-        }
-      />
+      <DeleteSplit group={group} open={confirmDelete} onClose={() => setConfirmDelete(false)} onConfirmed={() => nav('/', { replace: true })} />
     </Screen>
   );
 }

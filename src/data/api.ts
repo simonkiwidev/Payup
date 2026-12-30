@@ -1,5 +1,5 @@
 import {
-  arrayUnion, collection, deleteDoc, deleteField, disableNetwork, doc, enableNetwork, getDoc, getDocs, runTransaction, setDoc, updateDoc, writeBatch, type WriteBatch,
+  arrayRemove, arrayUnion, collection, deleteDoc, deleteField, disableNetwork, doc, enableNetwork, getDoc, getDocs, runTransaction, setDoc, updateDoc, writeBatch, type WriteBatch,
 } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
 import { randomId } from '../lib/id';
@@ -249,7 +249,30 @@ export async function loadReceipt(groupId: string, expenseId: string): Promise<s
   return snap.exists() ? (snap.data().data as string) : null;
 }
 
-/** Delete a group and everything in it. Needs a connection. */
+function forgetRecovery(groupId: string) {
+  const map = prefs.getRecoveryMap();
+  delete map[groupId];
+  prefs.setRecoveryMap(map);
+}
+
+/** Has everyone else with this group on their phone already deleted it? */
+export function onlyMine(group: Group): boolean {
+  return group.memberUids.every((u) => u === uid() || group.hiddenBy?.includes(u));
+}
+
+/** Delete my own copy. Everyone else keeps theirs; the last one out deletes the data too. */
+export async function deleteMyCopy(group: Group) {
+  if (onlyMine(group) && navigator.onLine) return deleteGroup(group.id);
+  bg(updateDoc(doc(db, 'groups', group.id), { hiddenBy: arrayUnion(uid()) }), 'delete');
+  forgetRecovery(group.id);
+}
+
+/** I opened the link of something I'd deleted: bring it back. */
+export function restoreMyCopy(groupId: string) {
+  return withTimeout(updateDoc(doc(db, 'groups', groupId), { hiddenBy: arrayRemove(uid()) }), 15000);
+}
+
+/** Delete a group and everything in it, for everyone. Needs a connection. */
 export async function deleteGroup(groupId: string) {
   const subs = ['expenses', 'members', 'activity', 'receipts'];
   const refs = [];
@@ -268,9 +291,7 @@ export async function deleteGroup(groupId: string) {
     await b.commit();
   }
   await deleteDoc(doc(db, 'groups', groupId));
-  const map = prefs.getRecoveryMap();
-  delete map[groupId];
-  prefs.setRecoveryMap(map);
+  forgetRecovery(groupId);
 }
 
 /**
@@ -324,6 +345,7 @@ export async function processRecurring(group: Group, expenses: Expense[], member
 export async function restoreMembership(groupId: string, inviteCode: string, memberId: string) {
   const member = await isGroupMember(groupId);
   if (!member) await joinGroup(groupId, inviteCode);
+  else await restoreMyCopy(groupId);
   await withTimeout(updateDoc(doc(db, 'groups', groupId, 'members', memberId), { claimedBy: uid() }), 15000);
   rememberRecovery(groupId, inviteCode, memberId);
 }

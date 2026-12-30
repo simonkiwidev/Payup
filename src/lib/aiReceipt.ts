@@ -3,6 +3,8 @@
  * tidies what comes back. The answer comes from an AI model, so nothing in it is trusted.
  */
 import { auth } from './firebase';
+import { straightPhoto } from './ocr';
+import { currencySymbol } from './money';
 import type { ReceiptGuess } from './receiptParse';
 import type { ReceiptItem } from './receiptParse';
 
@@ -16,6 +18,12 @@ const money = (v: unknown): string | undefined => {
   return Number.isFinite(n) && n !== 0 && Math.abs(n) < 1e10 ? n.toFixed(2) : undefined;
 };
 const words = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+
+/** Is this currency's code or own symbol in the text? A plain "$" could be anyone's, so it doesn't count. */
+const printed = (code: string, text: string) => {
+  const sym = currencySymbol(code).trim();
+  return text.toUpperCase().includes(code) || (sym !== '$' && text.includes(sym));
+};
 
 export function fromAi(data: unknown): AiReading {
   const d = (data ?? {}) as Record<string, unknown>;
@@ -37,29 +45,19 @@ export function fromAi(data: unknown): AiReading {
     guess: {
       total: total && !total.startsWith('-') ? total : undefined,
       date: /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) ? date : undefined,
-      currency: /^[A-Z]{3}$/.test(currency) ? currency : undefined,
+      // only if it's really printed: asked for a currency, AI tends to make one up
+      currency: /^[A-Z]{3}$/.test(currency) && printed(currency, words(d.currency_text, 20)) ? currency : undefined,
       merchant: words(d.merchant, 40) || undefined,
     },
     items,
   };
 }
 
-/** A smaller JPEG: quicker to send and cheaper to read. */
-async function shrink(file: Blob): Promise<Blob> {
-  const img = await createImageBitmap(file, { imageOrientation: 'from-image' } as ImageBitmapOptions);
-  const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
-  const c = document.createElement('canvas');
-  c.width = Math.round(img.width * scale);
-  c.height = Math.round(img.height * scale);
-  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-  return new Promise((ok, fail) => c.toBlob((b) => (b ? ok(b) : fail(new Error('image'))), 'image/jpeg', 0.85));
-}
-
 /** Errors are thrown with a message that can be shown as it is. */
 export async function aiReadReceipt(file: Blob): Promise<AiReading> {
   if (!navigator.onLine) throw new Error('AI reading needs internet.');
   const token = await auth.currentUser?.getIdToken();
-  const res = await fetch('/api/read-receipt', { method: 'POST', headers: { authorization: `Bearer ${token ?? ''}`, 'content-type': 'image/jpeg' }, body: await shrink(file) }).catch(() => null);
+  const res = await fetch('/api/read-receipt', { method: 'POST', headers: { authorization: `Bearer ${token ?? ''}`, 'content-type': 'image/jpeg' }, body: await straightPhoto(file) }).catch(() => null);
   if (res?.status === 429) {
     const { error } = await res.json().catch(() => ({ error: '' }));
     throw new Error(error === 'allowance' ? "Today's free AI readings are used up. Try tomorrow, or type it in." : 'Too many tries. Wait a minute and try again.');

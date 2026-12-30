@@ -20,6 +20,8 @@ export interface Group {
   createdBy: string;
   archived: boolean;
   memberUids: string[];
+  /** people who deleted their own copy: it's hidden for them, everyone else still has it */
+  hiddenBy?: string[];
   inviteCode: string;
 }
 

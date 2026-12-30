@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS worker module
-import { MODELS, parseAnswer, readReceipt, verifyToken } from '../../worker/ai.js';
+import { misfit, MODELS, parseAnswer, readReceipt, verifyToken } from '../../worker/ai.js';
 import { fromAi } from '../lib/aiReceipt';
 
 const b64 = (v: unknown) => btoa(typeof v === 'string' ? v : JSON.stringify(v)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
@@ -51,6 +51,28 @@ describe('AI receipt worker', () => {
     expect(used).toEqual(MODELS);
   });
 
+  it('asks again when the lines do not add up, and keeps the best answer', async () => {
+    const { sign, keys } = await signer();
+    const off = { ...answer, items: [{ qty: 1, name: 'Coffee', amount: 30, kind: 'item' }] };
+    const near = { ...answer, items: [{ qty: 1, name: 'Coffee', amount: 13, kind: 'item' }] };
+    const token = await sign(good);
+    const call = async (answers: object[]) => {
+      const asked: { model: string; turns: number }[] = [];
+      const env = {
+        ASSETS: { fetch: async () => new Response('{"projectId":"demo"}') },
+        AI: { run: async (model: string, { messages }: { messages: unknown[] }) => (asked.push({ model, turns: messages.length }), { response: JSON.stringify(answers[asked.length - 1]) }) },
+      };
+      const res = await readReceipt(new Request('https://x.test/api/read-receipt', { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: new Uint8Array([1]) }), env, keys);
+      return { asked, data: await res.json() };
+    };
+    expect(await call([answer])).toEqual({ asked: [{ model: MODELS[0], turns: 1 }], data: answer });
+    expect(await call([off, answer])).toEqual({ asked: [{ model: MODELS[0], turns: 1 }, { model: MODELS[0], turns: 3 }], data: answer });
+    const worst = await call([off, near, off]);
+    expect(worst.asked.map((a) => a.model)).toEqual([MODELS[0], MODELS[0], MODELS[1]]);
+    expect(worst.data).toEqual(near);
+    expect(misfit({ total: 9, items: [{ amount: 10 }, { amount: 1, kind: 'discount' }] })).toBe(0);
+  });
+
   it('ignores answers without items', () => {
     expect(parseAnswer({ response: '{"items":[]}' })).toBeNull();
     expect(parseAnswer({ response: 'no idea' })).toBeNull();
@@ -63,6 +85,7 @@ describe('tidying the AI answer', () => {
       merchant: 'io Italian Osteria',
       date: '2026-08-18',
       currency: 'sgd',
+      currency_text: 'Total (SGD)',
       total: '432.84',
       items: [
         { qty: 2, name: 'Porchetta Small', amount: 24, kind: 'item' },
@@ -78,6 +101,8 @@ describe('tidying the AI answer', () => {
       { name: 'Promo', amount: '-5.00', mode: 'bill' },
     ]);
     expect(r.guess).toEqual({ total: '432.84', date: '2026-08-18', currency: 'SGD', merchant: 'io Italian Osteria' });
+    expect(fromAi({ currency: 'GBP', total: 5 }).guess.currency).toBeUndefined();
+    expect(fromAi({ currency: 'GBP', currency_text: '£', total: 5 }).guess.currency).toBe('GBP');
     expect(fromAi(null)).toEqual({ guess: {}, items: [] });
   });
 });
