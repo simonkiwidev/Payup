@@ -5,7 +5,7 @@
 import { auth } from './firebase';
 import { straightPhoto } from './ocr';
 import { currencySymbol } from './money';
-import type { ReceiptGuess } from './receiptParse';
+import { misread, type ReceiptGuess } from './receiptParse';
 import type { ReceiptItem } from './receiptParse';
 
 export interface AiReading {
@@ -18,6 +18,34 @@ const money = (v: unknown): string | undefined => {
   return Number.isFinite(n) && n !== 0 && Math.abs(n) < 1e10 ? n.toFixed(2) : undefined;
 };
 const words = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+
+const cents = (v: string) => Math.round(Number(v) * 100);
+
+/**
+ * Tax and service are a percentage of what came before them, so they can be checked. Corrects a
+ * misread percentage in the name ("GST 5%" when it works out as exactly 9%). True if one was right
+ * as printed, which means the items above it add up properly.
+ */
+function checkPercents(items: ReceiptItem[]): boolean {
+  const food = items.filter((i) => i.mode === 'equal').reduce((a, i) => a + cents(i.amount), 0);
+  let running = food;
+  let proven = false;
+  for (const i of items.filter((x) => x.mode === 'bill')) {
+    const amount = cents(i.amount);
+    const m = /(\d+(?:\.\d+)?)\s?%/.exec(i.name);
+    const is = (pct: number, base: number) => base > 0 && Math.abs((base * pct) / 100 - amount) <= 1;
+    // a small bill can match several percentages by chance, so it proves nothing
+    if (m && amount >= 200) {
+      if (is(Number(m[1]), food) || is(Number(m[1]), running)) proven = true;
+      else if (proven) {
+        const pct = Math.round((amount / running) * 100);
+        if (pct > 0 && is(pct, running)) i.name = i.name.replace(m[0], `${pct}%`);
+      }
+    }
+    running += amount;
+  }
+  return proven;
+}
 
 /** Is this currency's code or own symbol in the text? A plain "$" could be anyone's, so it doesn't count. */
 const printed = (code: string, text: string) => {
@@ -53,7 +81,11 @@ export function fromAi(data: unknown): AiReading {
     }
     items.push({ name, amount, mode: discount || i.kind === 'charge' ? 'bill' : 'equal', qty: Math.max(1, qty) });
   }
-  const total = money(d.total);
+  const itemsAddUp = checkPercents(items);
+  let total = money(d.total);
+  // the tax proves the items are right, so a total that's one look-alike digit out (432.64 for 432.84) was misread
+  const sum = items.reduce((a, i) => a + cents(i.amount), 0);
+  if (total && itemsAddUp && misread(sum, cents(total))) total = (sum / 100).toFixed(2);
   const date = words(d.date, 10);
   const currency = words(d.currency, 3).toUpperCase();
   return {

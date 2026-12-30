@@ -119,4 +119,15 @@ describe('tidying the AI answer', () => {
     expect(lines('Cafe', [{ qty: 12, name: 'Satay', amount: 12 }])).toEqual(['12 Satay 12.00']);
     expect(lines('Cafe', [{ row: '7 UP 3.00', qty: 1, name: '7 UP', amount: 3 }])).toEqual(['7 UP 3.00']);
   });
+
+  it('uses the tax to correct a misread total and percentage, but only when the items are proven right', () => {
+    const items = [{ name: 'Food', amount: 361, kind: 'item' }, { name: 'SERVICE CHARGES 10%', amount: 36.1, kind: 'charge' }, { name: 'GST 5%', amount: 35.74, kind: 'charge' }];
+    const r = fromAi({ total: 432.64, items });
+    expect(r.guess.total).toBe('432.84');
+    expect(r.items.map((i) => i.name)).toEqual(['Food', 'SERVICE CHARGES 10%', 'GST 9%']);
+    // an item is wrong here: keep the total as read, so the warning still shows
+    const wrong = fromAi({ total: 432.84, items: [{ ...items[0], amount: 360.8 }, ...items.slice(1)] });
+    expect(wrong.guess.total).toBe('432.84');
+    expect(wrong.items[2].name).toBe('GST 5%');
+  });
 });

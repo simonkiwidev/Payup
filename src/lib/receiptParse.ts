@@ -226,7 +226,7 @@ const DISCOUNT_LINE = /\b(discount|disc|promo|voucher|less)\b|ส่วนลด
 const SKIP_ITEM = /sub\s*-?\s*t[o0]t|t[o0]t[a4][l1i]|amount\s*due|balance|\b(cash|change|tender|tendered|card|visa|master|amex|nets|paynow|qr|points?|qty|items?\s*sold|incl|inclusive)\b|เงินทอน|เงินสด|รวม|ยอด/i;
 
 /** True if two amounts (in cents) differ in exactly one digit that OCR often confuses. */
-function misread(a: number, b: number): boolean {
+export function misread(a: number, b: number): boolean {
   const x = String(a);
   const y = String(b);
   if (a === b || x.length !== y.length) return false;
