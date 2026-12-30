@@ -2,14 +2,61 @@ import { Check, ChevronRight, Loader2, UserPlus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useOnline } from '../components/OfflineBanner';
-import { Avatar, Button, EmptyState, Header, Screen, SkeletonList, inputCls } from '../components/ui';
+import { Avatar, Button, EmptyState, Header, Screen, SkeletonList, cx, inputCls } from '../components/ui';
 import { addMember, claimMember, joinGroup, refreshConnection, restoreMyCopy } from '../data/api';
 import { useGroupData, useStore } from '../data/store';
+import type { Member } from '../lib/types';
 import { prefs } from '../lib/prefs';
 import { formatMoney } from '../lib/money';
 import { billStatus } from '../lib/quickBill';
 import { InAppBrowserGate, OpenInAppHint } from '../components/OpenInApp';
 import { inAppBrowser, isIOS, isStandalone } from '../lib/browserEnv';
+
+/** The names already there. Ones someone added for a friend, and nobody has taken yet, stand out. */
+function PickName({ people, onPick }: { people: Member[]; onPick: (id: string) => void }) {
+  const waiting = people.filter((m) => !m.claimedBy);
+  const taken = people.filter((m) => m.claimedBy);
+  return (
+    <>
+      {waiting.length > 0 && (
+        <div className="rounded-[22px] bg-accent p-3 text-accent-ink">
+          <p className="px-1 pb-2 text-[17px] font-bold">
+            A friend already added {waiting.length === 1 ? 'this name' : 'these names'}. {waiting.length === 1 ? 'Is it you?' : 'Is one of them you?'}
+          </p>
+          <ul className="space-y-2">
+            {waiting.map((m) => (
+              <li key={m.id}>
+                <button type="button" onClick={() => onPick(m.id)} className="flex min-h-16 w-full items-center gap-3 rounded-2xl bg-surface px-3 py-2 text-left text-ink">
+                  <Avatar member={m} size={44} />
+                  <span className="min-w-0 flex-1 text-[20px] font-extrabold break-words">{m.name}</span>
+                  <span className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-full bg-primary px-4 font-semibold text-white">
+                    <Check size={16} aria-hidden /> That's me
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {taken.length > 0 && (
+        <ul className={cx('card divide-y divide-line overflow-hidden', waiting.length > 0 && 'mt-3')}>
+          {taken.map((m) => (
+            <li key={m.id}>
+              <button type="button" onClick={() => onPick(m.id)} className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left">
+                <Avatar member={m} size={36} />
+                <span className="flex-1">
+                  <span className="block font-semibold">{m.name}</span>
+                  <span className="block text-[13px] text-ink2">Already opened on another phone</span>
+                </span>
+                <ChevronRight size={20} className="text-ink2" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
 
 export default function JoinScreen() {
   const { groupId } = useParams();
@@ -153,20 +200,7 @@ export default function JoinScreen() {
         {people.length > 0 && (
           <div className="px-4 pt-5">
             <h2 className="mb-2 px-1 text-[22px] font-bold">Who are you?</h2>
-            <ul className="card divide-y divide-line overflow-hidden">
-              {people.map((m) => (
-                <li key={m.id}>
-                  <button type="button" onClick={() => pick(m.id)} className="flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left">
-                    <Avatar member={m} size={40} />
-                    <span className="flex-1">
-                      <span className="block text-[17px] font-semibold">{m.name}</span>
-                      {m.claimedBy && <span className="block text-[13px] text-ink2">Already opened on another phone</span>}
-                    </span>
-                    <ChevronRight size={20} className="text-ink2" aria-hidden />
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <PickName people={people} onPick={pick} />
           </div>
         )}
         <form
@@ -177,7 +211,7 @@ export default function JoinScreen() {
           }}
         >
           <label htmlFor="bill-name" className="mb-2 block text-[18px] font-bold">
-            {people.length ? 'Not listed? Type your name' : "What's your name?"}
+            {people.length ? 'Not one of these? Type your name' : "What's your name?"}
           </label>
           <div className="flex gap-2">
             <input id="bill-name" autoFocus={people.length === 0} autoComplete="given-name" className={inputCls} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Your name" maxLength={40} />
@@ -196,22 +230,9 @@ export default function JoinScreen() {
       {hint}
       <h2 className="px-5 pt-2 text-[26px] font-bold">Which one are you?</h2>
       <p className="px-5 pb-3 text-ink2">Tap your name to see the group from your side: what you owe, what you're owed and every expense. No account needed.</p>
-      <ul className="card mx-4 divide-y divide-line">
-        {members.filter((m) => m.active).map((m) => (
-          <li key={m.id}>
-            <button type="button" onClick={() => pick(m.id)} className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left">
-              <Avatar member={m} size={44} />
-              <span className="flex-1">
-                <span className="block text-[17px] font-semibold">{m.name}</span>
-                {m.claimedBy && <span className="block text-[13px] text-ink2">Already linked to another device</span>}
-              </span>
-              <span className="inline-flex min-h-10 items-center gap-1 rounded-full bg-surface2 px-4 font-semibold">
-                <Check size={16} aria-hidden /> That's me
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      <div className="px-4">
+        <PickName people={members.filter((m) => m.active)} onPick={pick} />
+      </div>
       <form
         className="card mx-4 mt-4 p-4"
         onSubmit={(e) => {

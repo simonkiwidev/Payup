@@ -11,6 +11,7 @@ const BASE = process.env.BASE_URL ?? 'http://localhost:5173';
 const SHOTS = process.env.SHOTS; // optional folder for screenshots
 const browser = await chromium.launch();
 const step = (s) => console.log('•', s);
+const PART = process.env.PART; // 'main' or 'ai' to run one half (they can run at the same time); empty = both
 
 async function device(name) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, locale: 'en-SG' });
@@ -75,6 +76,7 @@ async function balances(page) {
   return out;
 }
 
+if (PART !== 'ai') {
 // 1. Create the group
 step('create group "Test trip" (SGD) with Simon, Alex, Sam');
 const A = await device('Simon');
@@ -323,10 +325,10 @@ const mal = await browser.newContext({ viewport: { width: 390, height: 844 }, lo
 const pmal = await mal.newPage();
 await pmal.goto(billUrl);
 await pmal.getByText('Already opened on another phone').waitFor({ timeout: 20000 });
+await pmal.getByText('A friend already added this name. Is it you?').waitFor();
 await shot(pmal, '18g-who');
 await pmal.getByRole('button', { name: /Malindi/ }).click();
 assert.equal(await pmal.getByLabel('My percent of Laksa').inputValue(), '80');
-await pmal.getByRole('button', { name: 'Split Laksa into lines' }).waitFor();
 await pmal.getByRole('button', { name: 'Done' }).click();
 await pa.getByRole('button', { name: 'Got the money from Malindi' }).click();
 await pmal.getByText('Paid and confirmed by Simon').waitFor({ timeout: 20000 });
@@ -347,6 +349,7 @@ await pmal.getByLabel('Simon percent').fill('20');
 await pmal.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
 await pmal.getByText('Simon 20%, you 80%').waitFor();
 // a guest turns one item into separate lines; the payer sees them and the total stays
+await pmal.getByRole('button', { name: 'Who had Laksa?' }).click();
 await pmal.getByRole('button', { name: 'Split Laksa into lines' }).click();
 await pmal.getByRole('button', { name: 'More' }).click();
 await shot(pmal, '18i-split');
@@ -548,6 +551,8 @@ await pd.locator('input[type=password]').fill('wrongpass');
 await pd.getByRole('dialog').getByRole('button', { name: 'Sign in' }).click();
 await pd.getByText('Wrong email or password.').waitFor();
 
+}
+if (PART !== 'main') {
 step('AI reading is a second try after a scan, and replaces the scanned lines');
 const ctxAi = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-SG', serviceWorkers: 'block' });
 const pAi = await ctxAi.newPage();
@@ -588,9 +593,31 @@ const newBill = async (name) => {
   await pAi.getByRole('button', { name: 'Add item' }).click();
   await pAi.getByLabel('Item 1 name').fill('Toast');
   await pAi.getByLabel('Item 1 amount').fill('5');
+  // all for someone else, who isn't on the bill yet
+  await pAi.getByRole('button', { name: 'Choose who Toast is for' }).click();
+  await pAi.getByRole('dialog').getByLabel("Someone else's name").fill('Bob');
+  await pAi.getByRole('dialog').getByRole('button', { name: 'Add' }).click();
+  await pAi.getByRole('button', { name: 'Toast is for Bob. Change' }).waitFor();
+  // share it instead: how, then who with
+  await pAi.getByRole('button', { name: /^How item 1 is split/ }).click();
+  await shot(pAi, '15c-how');
+  await pAi.getByRole('option', { name: 'Percentage' }).click();
+  await pAi.getByRole('dialog').getByRole('button', { name: 'Me' }).click();
+  await pAi.getByRole('dialog').getByLabel("Someone else's name").fill('Cy');
+  await pAi.getByRole('dialog').getByRole('button', { name: 'Add' }).click();
+  assert.equal(await pAi.getByLabel('Cy percent').inputValue(), '33.33');
+  await shot(pAi, '15d-who');
+  await pAi.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+  await pAi.getByRole('button', { name: 'How item 1 is split: Percentage. Change' }).waitFor();
+  await pAi.getByRole('button', { name: /^How item 1 is split/ }).click();
+  await pAi.getByRole('option', { name: 'Equally' }).click();
   await pAi.getByRole('button', { name: 'Split Toast into lines' }).click();
   await pAi.getByRole('button', { name: 'Split into 2 lines' }).click();
   assert.equal(await pAi.getByLabel('Item 2 amount').inputValue(), '2.50');
+  await pAi.getByRole('button', { name: 'Mine: you had Toast' }).first().click();
+  await pAi.getByRole('button', { name: 'Tax or service' }).click();
+  await pAi.getByLabel('Item 3 amount').fill('1');
+  await shot(pAi, '15e-cards');
   await pAi.getByRole('button', { name: 'Save' }).first().click();
   await pAi.getByRole('button', { name: 'Delete bill' }).waitFor();
 };
@@ -620,6 +647,7 @@ for (const [name, done] of [['Swipe bill', 'Bill deleted'], ['Swipe group', 'Gro
   await card.waitFor({ state: 'detached' });
 }
 await ctxAi.close();
+}
 
 console.log('\nALL E2E STEPS PASSED');
 await browser.close();

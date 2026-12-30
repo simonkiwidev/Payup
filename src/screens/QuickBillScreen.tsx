@@ -2,11 +2,10 @@ import { AlertTriangle, BellRing, Check, CheckCircle2, Clock, Copy, Trash2, Hand
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { DeleteSplit } from '../components/DeleteSplit';
-import { SplitLines } from '../components/SplitLines';
 import { AssignSheet } from '../components/AssignSheet';
 import { useToast } from '../components/toast';
 import { Avatar, Button, EmptyState, Header, IconButton, Modal, Screen, SectionTitle, SkeletonList, cx, inputCls } from '../components/ui';
-import { addMember, confirmPayments, flagItem, nudgeBill, recordBillPayment, splitIntoLines, setExpenseDeleted } from '../data/api';
+import { addMember, confirmPayments, flagItem, nudgeBill, recordBillPayment, setExpenseDeleted } from '../data/api';
 import { useGroupData } from '../data/store';
 import { formatLongDate } from '../lib/dates';
 import { computeItemised, itemList } from '../lib/itemised';
@@ -319,7 +318,7 @@ export default function QuickBillScreen() {
 
       <SectionTitle>Items</SectionTitle>
       <p className="-mt-1 px-5 pb-2 text-[14px] text-ink2">Tap an item to split it or say who had it.</p>
-      <ItemList bill={bill} res={res} me={me} iPaid={iPaid} showLeft={iPaid || nudged} nameOf={(id) => (id === me ? 'you' : nm(id))} flaggedBy={flaggedBy} onAssign={setAssigning} onSplit={(itemId, n) => splitIntoLines(group, members, bill, itemId, n, me)} onFlag={(itemId, on) => flagItem(group, members, bill, itemId, me, on)} />
+      <ItemList bill={bill} res={res} me={me} iPaid={iPaid} showLeft={iPaid || nudged} nameOf={(id) => (id === me ? 'you' : nm(id))} flaggedBy={flaggedBy} onAssign={setAssigning} onFlag={(itemId, on) => flagItem(group, members, bill, itemId, me, on)} />
       {st.unclaimed > 0 && (
         <p className="mx-4 mt-2 rounded-2xl bg-surface2 p-3 text-[14px]">
           {formatMoney(st.unclaimed, cur)} not claimed yet: {it.unclaimed === 'everyone' ? 'split between everyone' : `${iPaid ? 'you are' : `${nm(payer)} is`} covering it`} for now.
@@ -361,7 +360,7 @@ function PayDetails({ details, payerName, onCopy }: { details: ReturnType<typeof
   );
 }
 
-function ItemList({ bill, res, me, iPaid, showLeft, nameOf, flaggedBy, onFlag, onAssign, onSplit }: { bill: Expense; res: ReturnType<typeof computeItemised>; me: string | null; iPaid: boolean; showLeft: boolean; nameOf: (id: string) => string; flaggedBy: (itemId: string) => string[]; onFlag: (itemId: string, on: boolean) => void; onAssign: (itemId: string) => void; onSplit: (itemId: string, n: number) => void }) {
+function ItemList({ bill, res, me, iPaid, showLeft, nameOf, flaggedBy, onFlag, onAssign }: { bill: Expense; res: ReturnType<typeof computeItemised>; me: string | null; iPaid: boolean; showLeft: boolean; nameOf: (id: string) => string; flaggedBy: (itemId: string) => string[]; onFlag: (itemId: string, on: boolean) => void; onAssign: (itemId: string) => void }) {
   const cur = bill.currency;
   return (
     <ul className="card mx-4 divide-y divide-line overflow-hidden">
@@ -393,9 +392,8 @@ function ItemList({ bill, res, me, iPaid, showLeft, nameOf, flaggedBy, onFlag, o
               <span className="tabular font-semibold">{formatMoney(item.amount, cur)}</span>
               {me && item.mode !== 'bill' && <Pencil size={16} className="mt-1 shrink-0" aria-hidden />}
             </div>
-            {(flags.length > 0 || !iPaid || item.mode !== 'bill') && (
+            {(flags.length > 0 || !iPaid) && (
               <div className="relative mt-1 flex flex-wrap items-center gap-x-3">
-                {me && item.mode !== 'bill' && <SplitLines name={item.name} amount={item.amount} currency={cur} onSplit={(n) => onSplit(item.id, n)} className={!isMine && !isLeft ? 'text-primary-text' : ''} />}
                 {flags.length > 0 && (
                   <span className="inline-flex items-center gap-1 text-[13px] font-semibold">
                     <AlertTriangle size={14} aria-hidden /> {flags.map(nameOf).join(', ')} {flags.length === 1 && flags[0] !== me ? 'says' : 'say'} this looks wrong

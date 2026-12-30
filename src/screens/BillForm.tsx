@@ -1,10 +1,11 @@
-import { Calendar, Check, ChevronRight, Pencil, Plus, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { Calendar, Check, ChevronRight, Pencil, Plus, Trash2, User, UserPlus, Users, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Dropdown } from '../components/Dropdown';
 import { CurrencyPicker } from '../components/pickers';
 import { NameDialog } from '../components/NamePrompt';
-import { SplitLines } from '../components/SplitLines';
+import { findOrAdd } from '../components/AssignSheet';
+import { ForSheet, modeOptions, SplitSheet } from '../components/SplitSheet';
 import { ReceiptScanner, type ScanResult } from '../components/ReceiptScanner';
 import { useToast } from '../components/toast';
 import { Avatar, Button, Header, Modal, Screen, SkeletonList, Toggle, cx, inputCls } from '../components/ui';
@@ -16,12 +17,15 @@ import { allCurrencies } from '../lib/currencies';
 import { todayISO } from '../lib/dates';
 import { getRate } from '../lib/fx';
 import { randomId } from '../lib/id';
-import { claimsFor, computeItemised, ITEM_MODES, itemList, normaliseItemised, percentTotal, setPercent, splitItem, toggleClaim } from '../lib/itemised';
+import { claimsFor, computeItemised, ITEM_MODES, itemList, normaliseItemised, percentTotal, splitItem } from '../lib/itemised';
 import { convertMinor, currencySymbol, formatMoney, formatRate, parseMoney, toDecimalString } from '../lib/money';
 import { compressImage } from '../lib/receipt';
 import { reliableItems, splitQuantities } from '../lib/receiptParse';
 import type { BillItem, Expense, ItemMode, Itemised, Member } from '../lib/types';
 import NotFound from './NotFound';
+
+const pill = 'inline-flex min-h-11 shrink items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold';
+const pillOn = 'bg-sel text-ink ring-2 ring-primary';
 
 interface Row {
   id: string;
@@ -31,8 +35,6 @@ interface Row {
   /** memberId → '1' (equal), share count, or a money string (exact) */
   claims: Record<string, string>;
 }
-
-const modeOptions = ITEM_MODES.map((m) => ({ value: m.id, label: m.label, hint: m.hint, info: m.info }));
 
 export default function BillForm() {
   const { groupId, expenseId } = useParams();
@@ -106,8 +108,48 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
     };
   }, [currency, gc, existing]);
 
-  const modePicker = (r: (typeof rows)[number], idx: number) => (
-    <Dropdown compact label={`How item ${idx + 1} is split: ${ITEM_MODES.find((m) => m.id === r.mode)!.label}. Change`} value={r.mode} options={modeOptions} onChange={(v) => update(r.id, { mode: v as ItemMode, claims: claimsFor(v as ItemMode, Object.keys(r.claims)), amount: v === 'bill' ? r.amount : r.amount.replace(/^-/, '') })} />
+  // the item being shared between people, or given to someone
+  const [sheet, setSheet] = useState<{ id: string; mode?: ItemMode } | null>(null);
+  const sheetRow = rows.find((r) => r.id === sheet?.id);
+  const chooseMode = (r: Row, v: ItemMode) => {
+    if (v === 'bill') update(r.id, { mode: 'bill', claims: {} });
+    else setSheet({ id: r.id, mode: v });
+  };
+  /** Who's on the row when the sheet opens: whoever was, or me to start with. */
+  const startClaims = (r: Row, mode: ItemMode) => {
+    if (r.mode === mode && Object.keys(r.claims).length) return r.claims;
+    const ids = Object.keys(r.claims);
+    return claimsFor(mode, ids.length ? ids : me && people.includes(me) ? [me] : []);
+  };
+  const addPerson = (name: string) => {
+    const id = findOrAdd(g.id, members, name, me);
+    setPeople((p) => (p.includes(id) ? p : [...p, id]));
+    return id;
+  };
+  const give = (r: Row, id: string | null) => update(r.id, { mode: 'equal', claims: id ? { [id]: '1' } : {} });
+  const splitPicker = (r: Row, idx: number, shared: string[]) => (
+    <Dropdown
+      compact
+      className="ml-auto"
+      label={`How item ${idx + 1} is split: ${r.mode === 'bill' || shared.length ? ITEM_MODES.find((m) => m.id === r.mode)!.label : 'not split'}. Change`}
+      value={r.mode === 'bill' || shared.length ? r.mode : undefined}
+      options={modeOptions}
+      onChange={(v) => chooseMode(r, v as ItemMode)}
+      active={shared.length > 0}
+      trigger={
+        r.mode === 'bill' ? '% of bill' : (
+          <span className="flex items-center gap-1.5">
+            {shared.length > 0 && (
+              <span className="flex -space-x-2">
+                {shared.slice(0, 3).map((id) => <Avatar key={id} member={members.find((m) => m.id === id)} size={26} />)}
+                {shared.length > 3 && <span className="pl-3">+{shared.length - 3}</span>}
+              </span>
+            )}
+            Split
+          </span>
+        )
+      }
+    />
   );
   const nameOf = (id: string) => (id === me ? 'You' : (members.find((m) => m.id === id)?.name ?? '?'));
   const update = (id: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
@@ -178,7 +220,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
     setRows((rs) => [...rs.filter((r) => !old.has(r.id) && (r.name.trim() || r.amount.trim())), ...toAdd]);
     const tot = guess.total ? parseMoney(guess.total, cur) : null;
     setReceiptTotal(found.length ? tot : null);
-    setScanNote(found.length ? `Read ${found.length} line${found.length === 1 ? '' : 's'} from the receipt. Check names and amounts, then tick who had what (or leave it for them).` : "Couldn't read the items on this one. Take the photo straight on, with the receipt flat and filling the screen, or type them in below.");
+    setScanNote(found.length ? `Read ${found.length} line${found.length === 1 ? '' : 's'} from the receipt. Check names and amounts, then choose who had what (or leave it for them).` : "Couldn't read the items on this one. Take the photo straight on, with the receipt flat and filling the screen, or type them in below.");
     if (file) {
       try {
         setReceipt(await compressImage(file));
@@ -251,7 +293,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
         {quick ? (
           <p className="text-[14px] text-ink2">Scan or type the receipt, then send everyone one link. They tick what they had and see how to pay you. Nobody needs the app or an account.</p>
         ) : (
-          <p className="text-[14px] text-ink2">Add each line from the receipt. Tick who had what if you know, or leave items for people to tick themselves. You can save it unfinished.</p>
+          <p className="text-[14px] text-ink2">Add each line from the receipt. Choose who had what if you know, or leave items for people to tick themselves. You can save it unfinished.</p>
         )}
         {quick && !existing && otherGroups.length > 0 && (
           <button type="button" onClick={() => setToGroup(true)} className="flex min-h-11 w-full items-center gap-2 rounded-2xl border border-line px-3 text-left text-[14px] font-semibold">
@@ -353,9 +395,15 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
         <h2 className="pt-2 text-[18px] font-bold">Items</h2>
         <ul className="space-y-3">
           {rows.map((r, idx) => {
-            const per = result.perItem[r.id];
+            const itemName = r.name.trim() || `item ${idx + 1}`;
+            const on = people.filter((p) => p in r.claims);
+            // all one person's, or shared
+            const only = r.mode === 'equal' && on.length === 1 ? on[0] : null;
+            const isMine = only !== null && only === me;
+            const other = isMine ? null : only;
+            const shared = only ? [] : on;
             return (
-              <li key={r.id} className="card space-y-3 p-4">
+              <li key={r.id} className="card space-y-2 p-3">
                 <input className={cx(inputCls, 'text-[17px] font-semibold')} aria-label={`Item ${idx + 1} name`} placeholder="Item" value={r.name} maxLength={60} onChange={(e) => update(r.id, { name: e.target.value })} />
                 <div className="flex items-center gap-2">
                   <div className="flex min-w-0 flex-1 items-center rounded-2xl border border-line bg-surface px-3 focus-within:border-primary">
@@ -368,58 +416,24 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
                 </div>
                 {r.mode === 'bill' ? (
                   // everyone's on it automatically, including people who join later
-                  <div className="flex flex-wrap items-center gap-2">
-                    {people.map((pid) => (
-                      <span key={pid} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-sel py-1 pr-3 pl-1 text-[14px] font-semibold text-ink ring-2 ring-primary">
-                        <Avatar member={members.find((x) => x.id === pid)} size={28} />
-                        {pid === me ? 'Mine' : nameOf(pid)}
-                        {per?.shares[pid] ? <span className="font-normal tabular">{formatMoney(per.shares[pid], currency)}</span> : <Check size={14} aria-hidden />}
-                      </span>
-                    ))}
-                    <div className="ml-auto">{modePicker(r, idx)}</div>
+                  <div className="flex items-center gap-2">
+                    <span className="flex-1 pl-1 text-[14px] text-ink2">Everyone</span>
+                    {splitPicker(r, idx, [])}
                   </div>
                 ) : (
-                  <div className="flex flex-wrap items-center gap-2">
-                    {people.map((pid) => {
-                      const on = pid in r.claims;
-                      const m = members.find((x) => x.id === pid);
-                      return (
-                        <span key={pid} className={cx('inline-flex min-h-11 items-center gap-1 rounded-full pr-1 text-[14px] font-semibold', on ? 'bg-sel text-ink ring-2 ring-primary' : 'bg-surface2 text-ink2')}>
-                          <button
-                            type="button"
-                            aria-pressed={on}
-                            aria-label={`${pid === me ? 'Mine: you' : nameOf(pid)} had ${r.name || `item ${idx + 1}`}`}
-                            onClick={() => {
-                              update(r.id, { claims: toggleClaim(r.mode, r.claims, pid) });
-                            }}
-                            className="inline-flex min-h-11 items-center gap-2 py-1 pr-2 pl-1"
-                          >
-                            <Avatar member={m} size={28} />
-                            {pid === me ? 'Mine' : nameOf(pid)}
-                            {on && <Check size={14} aria-hidden />}
-                          </button>
-                          {on && r.mode !== 'equal' && (
-                            <input
-                              className="w-16 rounded-full bg-surface px-2 py-1 text-center text-ink tabular outline-none ring-1 ring-line"
-                              inputMode="decimal"
-                              aria-label={`${nameOf(pid)} ${r.mode === 'shares' ? 'shares' : r.mode === 'percent' ? 'percent' : 'amount'}`}
-                              placeholder={r.mode === 'shares' ? '1' : r.mode === 'percent' ? '0' : '0.00'}
-                              value={r.claims[pid]}
-                              onChange={(e) => {
-                                const v = e.target.value.replace(/[^\d.,]/g, '');
-                                update(r.id, { claims: r.mode === 'percent' ? setPercent(r.claims, pid, v) : { ...r.claims, [pid]: v } });
-                              }}
-                            />
-                          )}
-                          {on && r.mode === 'percent' && <span className="pr-2" aria-hidden>%</span>}
-                        </span>
-                      );
-                    })}
-                    <div className="ml-auto">{modePicker(r, idx)}</div>
+                  <div className="flex items-center gap-2">
+                    {me && people.includes(me) && (
+                      <button type="button" aria-pressed={isMine} aria-label={`Mine: you had ${itemName}`} onClick={() => give(r, isMine ? null : me)} className={cx(pill, isMine ? pillOn : 'bg-surface2')}>
+                        {isMine ? <Check size={16} aria-hidden /> : <User size={16} aria-hidden />} Mine
+                      </button>
+                    )}
+                    <button type="button" aria-label={other ? `${itemName} is for ${nameOf(other)}. Change` : `Choose who ${itemName} is for`} onClick={() => setSheet({ id: r.id })} className={cx(pill, 'min-w-0', other ? pillOn : 'bg-surface2')}>
+                      {other ? <Avatar member={members.find((m) => m.id === other)} size={26} /> : <UserPlus size={16} aria-hidden />}
+                      <span className="truncate">{other ? nameOf(other) : 'For…'}</span>
+                    </button>
+                    {splitPicker(r, idx, shared)}
                   </div>
                 )}
-                {r.mode !== 'bill' && <SplitLines name={r.name.trim() || `item ${idx + 1}`} amount={itemised.items[r.id]?.amount ?? 0} currency={currency} onSplit={(n) => splitRow(r, n)} className="text-primary-text" />}
-                {per && per.unclaimed !== 0 && r.mode !== 'bill' && <p className="text-[13px] font-semibold text-ink2">Not claimed yet: {formatMoney(per.unclaimed, currency)}</p>}
               </li>
             );
           })}
@@ -476,6 +490,32 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
         </div>
         {errors.length > 0 && rows.length > 0 && <p className="text-[14px] text-ink2">To save: {errors.join(' · ')}</p>}
       </div>
+      {sheet && sheetRow && (sheet.mode ? (
+        <SplitSheet
+          title={`Split ${sheetRow.name.trim() || 'this item'} with…`}
+          name={sheetRow.name.trim() || 'this item'}
+          amount={itemised.items[sheetRow.id]?.amount ?? 0}
+          currency={currency}
+          mode={sheet.mode}
+          claims={startClaims(sheetRow, sheet.mode)}
+          people={members.filter((m) => people.includes(m.id))}
+          me={me}
+          onAdd={addPerson}
+          onSave={(mode, claims) => update(sheetRow.id, { mode, claims, amount: sheetRow.amount.replace(/^-/, '') })}
+          onLines={(n) => splitRow(sheetRow, n)}
+          onClose={() => setSheet(null)}
+        />
+      ) : (
+        <ForSheet
+          title={`Who is ${sheetRow.name.trim() || 'this item'} for?`}
+          people={members.filter((m) => people.includes(m.id))}
+          me={me}
+          picked={Object.keys(sheetRow.claims).length === 1 ? Object.keys(sheetRow.claims)[0] : undefined}
+          onAdd={addPerson}
+          onPick={(id) => give(sheetRow, id)}
+          onClose={() => setSheet(null)}
+        />
+      ))}
       <Modal open={toGroup} onClose={() => setToGroup(false)} title="Add to a group">
         <ul className="space-y-2">
           {otherGroups.map((x) => (

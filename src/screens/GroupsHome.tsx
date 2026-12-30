@@ -5,7 +5,7 @@ import { JoinWithLink } from '../components/OpenInApp';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { PullToRefresh, SwipeRow } from '../components/gestures';
-import { Avatar, BalanceWords, Button, EmptyState, Header, Screen, Segmented, SkeletonList, balanceTone, cx } from '../components/ui';
+import { Avatar, Button, EmptyState, Header, Screen, Segmented, SkeletonList, balanceTone, cx } from '../components/ui';
 import { summarize } from '../data/derive';
 import { myMemberId, useStore } from '../data/store';
 import { processRecurring } from '../data/api';
@@ -60,12 +60,6 @@ export default function GroupsHome() {
   const recentBills = bills.filter((b) => !b.st.done);
   const pastBills = bills.filter((b) => b.st.done);
 
-  const totals = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const r of [...active, ...bills.map((b) => b.row)]) m.set(r.group.currency, (m.get(r.group.currency) ?? 0) + r.myBalance);
-    return [...m];
-  }, [active, bills]);
-
   const loading = !store.uid || !store.groupsLoaded;
   const [joining, setJoining] = useState(false);
 
@@ -98,9 +92,8 @@ export default function GroupsHome() {
         )}
         {loading ? (
           <div className="px-4">
-            <div className="-mx-4 mb-4 rounded-b-[32px] bg-sage px-4 pt-1 pb-4">
-              <div className="skeleton h-28" />
-            </div>
+            <div className="-mx-4 mb-3 h-6 rounded-b-[32px] bg-sage" />
+            <div className="skeleton mb-4 h-24" />
             <SkeletonList rows={3} />
           </div>
         ) : groupRows.length === 0 && bills.length === 0 ? (
@@ -120,9 +113,7 @@ export default function GroupsHome() {
           </>
         ) : (
           <>
-            <div className="mb-3 rounded-b-[32px] bg-sage pt-1 pb-4">
-              <OverallCard totals={totals} />
-            </div>
+            <div className="mb-3 h-6 rounded-b-[32px] bg-sage" aria-hidden />
             <SignInNudge />
             <SplitBillCard />
             <div className="flex justify-center px-4 pt-4">
@@ -236,24 +227,6 @@ function BillCard({ row, st }: { row: Row; st: BillStatus }) {
     </SwipeRow>
     <DeleteSplit group={g} open={deleting} onClose={() => setDeleting(false)} />
     </>
-  );
-}
-
-function OverallCard({ totals }: { totals: [string, number][] }) {
-  const nonZero = totals.filter(([, v]) => v !== 0);
-  return (
-    <div className="card mx-4 p-5">
-      <p className="text-[13px] font-bold tracking-wide text-ink2 uppercase">Overall balance</p>
-      {nonZero.length === 0 ? (
-        <p className="money mt-1 text-[26px] font-bold text-muted">All settled up</p>
-      ) : (
-        <div className="mt-2 flex flex-wrap gap-x-8 gap-y-3">
-          {nonZero.map(([cur, v]) => (
-            <BalanceWords key={cur} amount={v} currency={cur} size="lg" />
-          ))}
-        </div>
-      )}
-    </div>
   );
 }
 

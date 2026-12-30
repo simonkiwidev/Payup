@@ -23,6 +23,7 @@ export function Dropdown({
   trigger,
   className,
   compact,
+  active: highlighted,
 }: {
   value?: string;
   options: DropdownOption[];
@@ -35,6 +36,8 @@ export function Dropdown({
   className?: string;
   /** a small pill; the list opens right-aligned under it */
   compact?: boolean;
+  /** outline the button to show something is chosen */
+  active?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -132,7 +135,7 @@ export function Dropdown({
         aria-controls={id}
         aria-label={label}
         onClick={() => (open ? setOpen(false) : openList())}
-        className={cx('flex items-center border border-line bg-surface text-left font-semibold', compact ? 'min-h-11 gap-1 rounded-full pr-2 pl-3 text-[14px]' : 'min-h-12 w-full gap-2 rounded-2xl px-4')}
+        className={cx('flex items-center border text-left font-semibold', highlighted ? 'border-primary bg-sel ring-1 ring-primary' : 'border-line bg-surface', compact ? 'min-h-11 gap-1 rounded-full pr-2 pl-3 text-[14px]' : 'min-h-12 w-full gap-2 rounded-2xl px-4')}
       >
         <span className="min-w-0 flex-1 truncate">{trigger ?? selected?.label ?? <span className="font-normal text-ink2">{placeholder}</span>}</span>
         <ChevronDown size={compact ? 16 : 20} aria-hidden className={cx('shrink-0 text-ink2 transition-transform', open && 'rotate-180')} />

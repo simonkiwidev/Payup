@@ -41,7 +41,7 @@ npm run dev:emulator     # terminal 2: app on http://localhost:5173 using .env.e
 ```bash
 npm test                 # unit tests: money, splits, rounding, multi-payer, FX, balances, simplification, recurring dates, CSV, recovery codes
 npm run test:rules       # Firestore security-rules tests (starts the emulators)
-node scripts/e2e.mjs     # end-to-end run of the manual test script below, plus settle-up currency and email accounts (needs both emulator terminals running and Playwright)
+node scripts/e2e.mjs     # (PART=main and PART=ai run the two halves side by side) end-to-end run of the manual test script below, plus settle-up currency and email accounts (needs both emulator terminals running and Playwright)
 npm run build            # type-check + production build
 ```
 
@@ -119,8 +119,9 @@ The reader files (~7 MB) are copied from `node_modules` into `public/tesseract/`
 ### Split a bill (no group needed)
 The yellow **Split a bill** card on the home screen (also a long-press shortcut on the app icon on Android) scans or takes a receipt, then gives you one link to send. Friends tap it and it opens straight on the bill in whatever browser they're in, Messenger and Instagram included (no "open in the app" step for bill links). They tap their name if you've added it (or type it), tick what they had, see their share with tax and service, see your payment details, and tap **I've paid**.
 - A bill is a small group of its own (`kind: 'bill'`) with one itemised expense, so it reuses the itemised maths, live sync and invite rules. Bills are listed under **Recent bills** and move to **Past bills** when every item is claimed and every payment is confirmed. **I've paid** from a guest is stored with `confirmed: false` until the payer taps **Confirm**; **Got the money** from the payer is confirmed straight away. Payments without the field count as confirmed.
-- Anyone on the bill can tap an item to split it or say who had it, including someone new (the **i** beside each way of splitting explains it). **Split into lines** turns one item into 2 to 20 separate lines, for when "2 beers" was read as one; everyone's share stays the same until they untick a line. The payer can also add people under Everyone. They count towards your overall balance.
+- Anyone on the bill can tap an item to split it or say who had it, including someone new (the **i** beside each way of splitting explains it). **Split into lines**, at the bottom of that sheet, turns one item into 2 to 20 separate lines, for when "2 beers" was read as one; everyone's share stays the same until they untick a line. The payer can also add people under Everyone.
 - **Deleting:** swipe a bill or group card left, or use **Delete bill** at the bottom of a bill (groups also have it in Group settings). It asks first. Everyone has their own copy: deleting hides it for you only (`hiddenBy` on the group), and opening the link again brings it back. When whoever made or paid a split bill deletes it, it goes for everyone. When the last person deletes a group, its data is deleted too.
+- When adding a bill, each item has three buttons: **Mine**, **For…** (it's all one other person's) and **Split** (choose how, then who with). Names can be added in either. On the join screen, names added by someone else that nobody has taken yet are highlighted.
 - Only the payer edits item names and prices; friends can tap **Looks wrong?** on an item, which the payer sees with a **Fix** button.
 - **I've paid** records a payment that waits for the payer to confirm it; either of them can undo it. The payer can also tap **Got the money** for someone who paid in cash.
 - Names are optional: add them on the bill, or people type their own. Whoever ticks something joins the bill (for "split unclaimed between everyone").
