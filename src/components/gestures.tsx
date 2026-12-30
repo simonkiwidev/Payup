@@ -2,14 +2,14 @@ import { Loader2, Trash2 } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 
 /** Swipe left to reveal / trigger delete. Keyboard and screen-reader users get the delete in the detail view. */
-export function SwipeRow({ children, onDelete, disabled }: { children: ReactNode; onDelete: () => void; disabled?: boolean }) {
+export function SwipeRow({ children, onDelete, disabled, className = '' }: { children: ReactNode; onDelete: () => void; disabled?: boolean; className?: string }) {
   const [dx, setDx] = useState(0);
   const start = useRef<{ x: number; y: number; locked: 'h' | 'v' | null } | null>(null);
   const moved = useRef(false);
   const W = 96;
 
   return (
-    <div className="relative overflow-hidden">
+    <div className={`relative overflow-hidden ${className}`}>
       {dx < 0 && (
         <button
           type="button"
@@ -22,7 +22,8 @@ export function SwipeRow({ children, onDelete, disabled }: { children: ReactNode
         </button>
       )}
       <div
-        style={{ transform: `translateX(${dx}px)`, transition: start.current ? 'none' : 'transform 0.2s' }}
+        // pan-y: the page still scrolls up and down, but sideways movement is ours
+        style={{ transform: `translateX(${dx}px)`, transition: start.current ? 'none' : 'transform 0.2s', touchAction: disabled ? undefined : 'pan-y' }}
         className="relative bg-surface"
         onPointerDown={(e) => {
           if (disabled || e.pointerType === 'mouse') return;

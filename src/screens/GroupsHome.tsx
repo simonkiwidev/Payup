@@ -1,9 +1,10 @@
 import { ChevronDown, ChevronRight, Link2, Plus, ReceiptText } from 'lucide-react';
 import { billStatus, isBill, type BillStatus } from '../lib/quickBill';
+import { DeleteSplit } from '../components/DeleteSplit';
 import { JoinWithLink } from '../components/OpenInApp';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { PullToRefresh } from '../components/gestures';
+import { PullToRefresh, SwipeRow } from '../components/gestures';
 import { Avatar, BalanceWords, Button, EmptyState, Header, Screen, Segmented, SkeletonList, balanceTone, cx } from '../components/ui';
 import { summarize } from '../data/derive';
 import { myMemberId, useStore } from '../data/store';
@@ -200,6 +201,10 @@ function BillCard({ row, st }: { row: Row; st: BillStatus }) {
   const { group: g, me, myBalance } = row;
   const iPaid = st.payer === me;
   const mine = st.people.find((p) => p.id === me);
+  const uid = useStore().uid;
+  const [deleting, setDeleting] = useState(false);
+  // a bill is deleted for everyone, so only whoever made or paid it can
+  const canDelete = iPaid || g.createdBy === uid;
   const line = st.done
     ? 'Done: everyone has paid'
     : iPaid
@@ -210,6 +215,8 @@ function BillCard({ row, st }: { row: Row; st: BillStatus }) {
           ? mine.pending ? 'Paid, not confirmed yet' : 'Paid and confirmed'
           : '';
   return (
+    <>
+    <SwipeRow className="rounded-[22px]" disabled={!canDelete} onDelete={() => setDeleting(true)}>
     <Link to={`/b/${g.id}`} className="card flex items-center gap-4 p-4 active:scale-[0.99]">
       <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[18px] bg-sel text-[28px]" aria-hidden>
         🧾
@@ -229,6 +236,9 @@ function BillCard({ row, st }: { row: Row; st: BillStatus }) {
       </span>
       <ChevronRight size={20} className="shrink-0 text-ink2" aria-hidden />
     </Link>
+    </SwipeRow>
+    <DeleteSplit group={g} open={deleting} onClose={() => setDeleting(false)} />
+    </>
   );
 }
 
@@ -252,7 +262,10 @@ function OverallCard({ totals }: { totals: [string, number][] }) {
 
 function GroupCard({ row }: { row: Row }) {
   const { group: g, myBalance, lines, loaded } = row;
+  const [deleting, setDeleting] = useState(false);
   return (
+    <>
+    <SwipeRow className="rounded-[22px]" onDelete={() => setDeleting(true)}>
     <Link to={`/g/${g.id}`} className="card flex items-center gap-4 p-4 active:scale-[0.99]">
       <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[18px] text-[30px]" style={{ background: g.coverColor + '22', boxShadow: `inset 0 0 0 2px ${g.coverColor}` }} aria-hidden>
         {g.emoji || '💸'}
@@ -280,6 +293,9 @@ function GroupCard({ row }: { row: Row }) {
       </span>
       <ChevronRight size={20} className="shrink-0 text-ink2" aria-hidden />
     </Link>
+    </SwipeRow>
+    <DeleteSplit group={g} open={deleting} onClose={() => setDeleting(false)} />
+    </>
   );
 }
 

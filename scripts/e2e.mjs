@@ -535,6 +535,46 @@ assert.equal(await pAi.getByLabel('Item 2 name').inputValue(), 'Porchetta');
 assert.equal(await pAi.getByLabel('Item 2 amount').inputValue(), '12.00');
 assert.match(sent, /^Bearer .+\..+/);
 await shot(pAi, '15-ai-reading');
+
+step('delete a bill and a group by swiping left, after confirming; a bill also has a button');
+const touch = await ctxAi.newCDPSession(pAi);
+const swipeLeft = async (locator) => {
+  const b = await locator.boundingBox();
+  const y = b.y + b.height / 2;
+  const x = b.x + b.width - 30;
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  for (let d = 20; d <= 140; d += 20) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - d, y }] });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+};
+const newBill = async (name) => {
+  await pAi.goto(BASE + '/split');
+  await pAi.getByLabel('Description').fill(name);
+  await pAi.getByRole('button', { name: 'Add item' }).click();
+  await pAi.getByLabel('Item 1 name').fill('Toast');
+  await pAi.getByLabel('Item 1 amount').fill('5');
+  await pAi.getByRole('button', { name: 'Save' }).first().click();
+  await pAi.getByRole('button', { name: 'Delete bill' }).waitFor();
+};
+await newBill('Button bill');
+await pAi.getByRole('button', { name: 'Delete bill' }).click();
+await pAi.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+await pAi.getByText('Bill deleted').waitFor();
+assert.equal(await pAi.getByText('Button bill').count(), 0);
+await newBill('Swipe bill');
+await pAi.goto(BASE + '/new-group');
+await pAi.getByLabel('Group name').fill('Swipe group');
+await pAi.getByRole('button', { name: 'Create group' }).click();
+await pAi.getByRole('link', { name: 'Add expense' }).waitFor();
+for (const [name, done] of [['Swipe bill', 'Bill deleted'], ['Swipe group', 'Group deleted']]) {
+  await pAi.goto(BASE + '/');
+  const card = pAi.getByRole('link', { name: new RegExp(name) });
+  await swipeLeft(card);
+  await pAi.getByRole('button', { name: 'Delete', exact: true }).click();
+  await shot(pAi, `15b-confirm-${name.split(' ')[1]}`);
+  await pAi.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  await pAi.getByText(done).waitFor();
+  await card.waitFor({ state: 'detached' });
+}
 await ctxAi.close();
 
 console.log('\nALL E2E STEPS PASSED');

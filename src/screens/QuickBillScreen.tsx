@@ -1,6 +1,7 @@
-import { AlertTriangle, BellRing, Check, CheckCircle2, Clock, Copy, HandCoins, ListChecks, Pencil, Share2, Undo2, UserPlus, Wallet } from 'lucide-react';
+import { AlertTriangle, BellRing, Check, CheckCircle2, Clock, Copy, Trash2, HandCoins, ListChecks, Pencil, Share2, Undo2, UserPlus, Wallet } from 'lucide-react';
 import { useState } from 'react';
-import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { DeleteSplit } from '../components/DeleteSplit';
 import { AssignSheet } from '../components/AssignSheet';
 import { useToast } from '../components/toast';
 import { Avatar, Button, EmptyState, Header, IconButton, Modal, Screen, SectionTitle, SkeletonList, cx, inputCls } from '../components/ui';
@@ -28,11 +29,13 @@ export default function QuickBillScreen() {
   const { groupId } = useParams();
   const [params] = useSearchParams();
   const joined = Boolean((useLocation().state as { joined?: boolean } | null)?.joined);
+  const nav = useNavigate();
+  const [deleting, setDeleting] = useState(false);
   const [assigning, setAssigning] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
   const toast = useToast();
-  const { group, members, allExpenses, me, loaded, groupsLoaded } = useGroupData(groupId);
+  const { group, members, allExpenses, me, loaded, groupsLoaded, uid } = useGroupData(groupId);
   if (!group) return groupsLoaded ? <NotFound /> : <Screen><Header back="/" /><SkeletonList /></Screen>;
   if (group.kind !== 'bill') return <Navigate to={`/g/${group.id}`} replace />;
   if (!loaded) return <Screen><Header back="/" title="Bill" /><SkeletonList /></Screen>;
@@ -321,6 +324,15 @@ export default function QuickBillScreen() {
           {formatMoney(st.unclaimed, cur)} not claimed yet: {it.unclaimed === 'everyone' ? 'split between everyone' : `${iPaid ? 'you are' : `${nm(payer)} is`} covering it`} for now.
         </p>
       )}
+      {(iPaid || group.createdBy === uid) && (
+        <div className="px-4 pt-6 pb-4">
+          <Button variant="danger" block onClick={() => setDeleting(true)}>
+            <Trash2 size={18} aria-hidden /> Delete bill
+          </Button>
+        </div>
+      )}
+      {/* leaves the page first, so it isn't showing a half-deleted bill */}
+      <DeleteSplit group={group} open={deleting} onClose={() => setDeleting(false)} onConfirmed={() => nav('/', { replace: true })} />
     </Screen>
   );
 }
