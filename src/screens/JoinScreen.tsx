@@ -1,9 +1,9 @@
-import { Check, Loader2, UserPlus } from 'lucide-react';
+import { Check, ChevronRight, Loader2, UserPlus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useOnline } from '../components/OfflineBanner';
 import { Avatar, Button, EmptyState, Header, Screen, SkeletonList, inputCls } from '../components/ui';
-import { addMember, claimMember, joinGroup } from '../data/api';
+import { addMember, claimMember, joinGroup, refreshConnection } from '../data/api';
 import { useGroupData, useStore } from '../data/store';
 import { prefs } from '../lib/prefs';
 import { formatMoney } from '../lib/money';
@@ -23,6 +23,7 @@ export default function JoinScreen() {
   const { group, members, allExpenses, me, loaded } = useGroupData(groupId);
   const [error, setError] = useState<string | null>(null);
   const [newName, setNewName] = useState(prefs.getName());
+  const [justPicked, setJustPicked] = useState(false);
   const tried = useRef(false);
   const alreadyMember = store.groups.some((g) => g.id === groupId);
 
@@ -38,14 +39,33 @@ export default function JoinScreen() {
   const hint = showHint ? <OpenInAppHint link={link} onClose={() => setHintOff(true)} /> : null;
 
   useEffect(() => {
-    if (gated || !store.uid || !store.groupsLoaded || alreadyMember || tried.current || !groupId || !online) return;
+    if (gated || !store.uid || !(store.groupsLoaded || store.fresh) || alreadyMember || tried.current || !groupId || !online) return;
     tried.current = true;
     joinGroup(groupId, code).catch((e: { code?: string; message?: string }) => {
       console.error(e);
       setError(e?.code === 'permission-denied' || e?.code === 'not-found' ? 'This invite link is invalid or has expired. Ask for a new one.' : "Couldn't join right now. Check your connection and try again.");
       tried.current = false;
     });
-  }, [gated, store.uid, store.groupsLoaded, alreadyMember, groupId, code, online]);
+  }, [gated, store.uid, store.groupsLoaded, store.fresh, alreadyMember, groupId, code, online]);
+
+  // Phones sometimes leave a connection hanging. Rather than sit there, start a new one and
+  // offer a reload.
+  const waiting = !error && !gated && online && Boolean(code) && !(group && loaded);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const retry = () => {
+      setSlow(true);
+      refreshConnection().catch(() => {});
+    };
+    const first = setTimeout(retry, 7000);
+    // then rarely: a slow phone signal needs time to finish, not constant restarts
+    const later = setInterval(retry, 25000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(later);
+    };
+  }, [waiting]);
 
   if (!code) return <Screen><Header back="/" /><EmptyState emoji="🔗" title="Invite link incomplete" body="The link is missing its code. Ask your friend to share it again." /></Screen>;
   if (gated && app) {
@@ -75,14 +95,21 @@ export default function JoinScreen() {
         <div className="flex items-center justify-center gap-2 py-6 text-ink2">
           <Loader2 className="animate-spin" aria-hidden /> {billLinkMode ? 'Opening the bill' : 'Opening the invite'}
         </div>
-        <SkeletonList rows={3} />
+        {slow ? (
+          <div className="px-5 text-center">
+            <p className="mb-3 text-ink2">This is taking longer than usual. Still trying…</p>
+            <Button variant="secondary" onClick={() => window.location.reload()}>Reload</Button>
+          </div>
+        ) : (
+          <SkeletonList rows={3} />
+        )}
       </Screen>
     );
   }
 
   const isBillGroup = group.kind === 'bill';
   const home = isBillGroup ? `/b/${group.id}` : `/g/${group.id}`;
-  if (me && isBillGroup) return <Navigate to={home} replace />;
+  if (me && isBillGroup) return <Navigate to={home} replace state={{ joined: justPicked }} />;
   if (me) {
     const m = members.find((x) => x.id === me)!;
     return (
@@ -96,24 +123,51 @@ export default function JoinScreen() {
   const pick = (memberId: string) => {
     if (!prefs.getName()) prefs.setName(members.find((m) => m.id === memberId)?.name ?? '');
     claimMember(group, members, memberId, true);
-    nav(home, { replace: true });
+    // on a bill, wait until the name is linked to this phone (a moment) before opening it
+    if (isBillGroup) setJustPicked(true);
+    else nav(home, { replace: true });
   };
   const join = (name: string) => {
     if (!name.trim()) return;
+    // typed a name that's already on the bill and nobody has taken: that's them
+    const there = isBillGroup && members.find((m) => m.active && !m.claimedBy && m.name.trim().toLowerCase() === name.trim().toLowerCase());
+    if (there) return pick(there.id);
     if (!prefs.getName()) prefs.setName(name);
     addMember(group.id, name, members.length, null, true);
-    nav(home, { replace: true });
+    // on a bill, wait until the name is linked to this phone (a moment) before opening it
+    if (isBillGroup) setJustPicked(true);
+    else nav(home, { replace: true });
   };
 
   if (isBillGroup) {
-    const payer = members.find((m) => m.claimedBy === group.createdBy);
-    const unclaimed = members.filter((m) => m.active && !m.claimedBy);
-    const bill = billStatus(members, allExpenses)?.bill;
+    const st = billStatus(members, allExpenses);
+    const payer = members.find((m) => (st ? m.id === st.payer : m.claimedBy === group.createdBy));
+    const people = members.filter((m) => m.active && m.id !== payer?.id);
+    const bill = st?.bill;
     return (
       <Screen className="anim-sheet">
         <Header back="/" title={`🧾 ${group.name}`} />
         {bill && <p className="money px-5 pt-1 text-[36px] font-bold">{formatMoney(bill.amount, bill.currency)}</p>}
         <p className="px-5 pt-2 text-[17px] text-ink2">{payer ? `${payer.name} paid` : 'Someone paid'} and is splitting it. Tick what you had and see what you owe. No app or account needed.</p>
+        {people.length > 0 && (
+          <div className="px-4 pt-5">
+            <h2 className="mb-2 px-1 text-[22px] font-bold">Who are you?</h2>
+            <ul className="card divide-y divide-line overflow-hidden">
+              {people.map((m) => (
+                <li key={m.id}>
+                  <button type="button" onClick={() => pick(m.id)} className="flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left">
+                    <Avatar member={m} size={40} />
+                    <span className="flex-1">
+                      <span className="block text-[17px] font-semibold">{m.name}</span>
+                      {m.claimedBy && <span className="block text-[13px] text-ink2">Already opened on another phone</span>}
+                    </span>
+                    <ChevronRight size={20} className="text-ink2" aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <form
           className="card mx-4 mt-4 p-4"
           onSubmit={(e) => {
@@ -121,28 +175,16 @@ export default function JoinScreen() {
             join(newName);
           }}
         >
-          <label htmlFor="bill-name" className="mb-2 block text-[20px] font-bold">
-            What's your name?
+          <label htmlFor="bill-name" className="mb-2 block text-[18px] font-bold">
+            {people.length ? 'Not listed? Type your name' : "What's your name?"}
           </label>
           <div className="flex gap-2">
-            <input id="bill-name" autoFocus autoComplete="given-name" className={inputCls} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Your name" maxLength={40} />
+            <input id="bill-name" autoFocus={people.length === 0} autoComplete="given-name" className={inputCls} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Your name" maxLength={40} />
             <Button type="submit" disabled={!newName.trim()}>
               Continue
             </Button>
           </div>
         </form>
-        {unclaimed.length > 0 && (
-          <div className="px-4 pt-5">
-            <p className="mb-2 px-1 font-semibold">Or tap your name</p>
-            <div className="flex flex-wrap gap-2">
-              {unclaimed.map((m) => (
-                <button key={m.id} type="button" onClick={() => pick(m.id)} className="inline-flex min-h-12 items-center gap-2 rounded-full bg-surface py-1 pr-4 pl-1 font-semibold ring-1 ring-line">
-                  <Avatar member={m} size={36} /> {m.name}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
       </Screen>
     );
   }

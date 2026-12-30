@@ -3,9 +3,10 @@ import type { BillItem, Expense, Itemised } from './types';
 
 export const ITEM_MODES: { id: BillItem['mode']; label: string; hint: string }[] = [
   { id: 'equal', label: 'Equally', hint: 'shared equally by everyone ticked' },
+  { id: 'percent', label: 'Percentage', hint: 'e.g. one person 20%, someone else 80%' },
   { id: 'shares', label: 'Shares', hint: 'e.g. 2 shares for someone who had double' },
   { id: 'exact', label: 'Exact amounts', hint: 'type what each person had' },
-  { id: 'bill', label: '% of bill', hint: 'tax, service charge, tips, discounts: shared in proportion to what each person had' },
+  { id: 'bill', label: '% of bill', hint: 'only for tax, service, tips or a discount' },
 ];
 
 export function itemList(it: Itemised | undefined): BillItem[] {
@@ -66,6 +67,10 @@ export function computeItemised(it: Itemised, payers: { memberId: string; amount
       if (item.mode === 'exact') {
         const want = sum(claimers.map(([, v]) => Math.round(v)));
         parts = want > item.amount ? allocate(item.amount, claimers.map(([, v]) => v)) : claimers.map(([, v]) => Math.round(v));
+      } else if (item.mode === 'percent') {
+        // three lots of 33.33% count as all of it
+        const pct = sum(claimers.map(([, v]) => v));
+        parts = allocate(pct >= 99.9 ? item.amount : Math.round((item.amount * pct) / 100), claimers.map(([, v]) => Math.round(v * 1e4)));
       } else {
         parts = allocate(item.amount, claimers.map(([, v]) => (item.mode === 'shares' ? Math.round(v * 1e6) : 1)));
       }
@@ -144,4 +149,46 @@ export function rememberClaimDone(requestId: string, me: string) {
   } catch {
     /* private mode */
   }
+}
+
+/* ---------- editing who had an item ---------- */
+
+/** memberId → what's typed for them: '1' (equal), shares, percent or money */
+export type TypedClaims = Record<string, string>;
+
+const num = (v: string | undefined) => Number((v ?? '').replace(',', '.')) || 0;
+const tidy = (n: number) => String(Math.round(n * 100) / 100);
+const evenly = (ids: string[]): TypedClaims => Object.fromEntries(ids.map((id) => [id, tidy(100 / ids.length)]));
+
+export const percentTotal = (c: TypedClaims) => sum(Object.values(c).map(num));
+
+/** Starting values when an item switches to another way of splitting, keeping who's ticked. */
+export function claimsFor(mode: BillItem['mode'], ids: string[]): TypedClaims {
+  if (mode === 'bill') return {};
+  if (mode === 'percent') return evenly(ids);
+  return Object.fromEntries(ids.map((id) => [id, mode === 'exact' ? '' : '1']));
+}
+
+/** Tick or untick someone. In percent mode a new person gets what's left, or everyone goes back to even. */
+export function toggleClaim(mode: BillItem['mode'], claims: TypedClaims, id: string): TypedClaims {
+  const c = { ...claims };
+  if (id in c) {
+    delete c[id];
+    const left = Object.keys(c);
+    return mode === 'percent' && left.length === 1 ? { [left[0]]: '100' } : c;
+  }
+  if (mode !== 'percent') return { ...c, [id]: mode === 'exact' ? '' : '1' };
+  const rest = 100 - percentTotal(c);
+  if (rest > 0.5) return { ...c, [id]: tidy(rest) };
+  const even = new Set(Object.values(c)).size === 1;
+  return even ? evenly([...Object.keys(c), id]) : { ...c, [id]: '' };
+}
+
+/** Type someone's percent; with two people the other one gets the rest. */
+export function setPercent(claims: TypedClaims, id: string, v: string): TypedClaims {
+  const c = { ...claims, [id]: v };
+  const ids = Object.keys(c);
+  const n = num(v);
+  if (ids.length === 2 && v.trim() && n <= 100) c[ids.find((x) => x !== id)!] = tidy(100 - n);
+  return c;
 }

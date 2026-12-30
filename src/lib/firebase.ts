@@ -1,5 +1,5 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
-import { connectAuthEmulator, getAuth, type Auth } from 'firebase/auth';
+import { browserLocalPersistence, browserSessionPersistence, connectAuthEmulator, indexedDBLocalPersistence, initializeAuth, type Auth } from 'firebase/auth';
 import {
   connectFirestoreEmulator,
   initializeFirestore,
@@ -43,7 +43,9 @@ let _db: Firestore | null = null;
 
 if (firebaseConfigured) {
   app = initializeApp(config);
-  _auth = getAuth(app);
+  // Not getAuth(): on phones that loads Google's sign-in page and waits for it before anything
+  // else can happen, even for people who never sign in. src/data/account.ts loads it when needed.
+  _auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence] });
   _db = initializeFirestore(app, {
     localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
   });

@@ -14,7 +14,7 @@ import { allCurrencies } from '../lib/currencies';
 import { todayISO } from '../lib/dates';
 import { getRate } from '../lib/fx';
 import { randomId } from '../lib/id';
-import { computeItemised, ITEM_MODES, itemList, normaliseItemised } from '../lib/itemised';
+import { claimsFor, computeItemised, ITEM_MODES, itemList, normaliseItemised, percentTotal, setPercent, toggleClaim } from '../lib/itemised';
 import { convertMinor, currencySymbol, formatMoney, formatRate, parseMoney, toDecimalString } from '../lib/money';
 import { compressImage } from '../lib/receipt';
 import { reliableItems, splitQuantities } from '../lib/receiptParse';
@@ -104,7 +104,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
   }, [currency, gc, existing]);
 
   const modePicker = (r: (typeof rows)[number], idx: number) => (
-    <Dropdown compact label={`How item ${idx + 1} is split: ${ITEM_MODES.find((m) => m.id === r.mode)!.label}. Change`} value={r.mode} options={modeOptions} onChange={(v) => update(r.id, { mode: v as ItemMode, claims: {} })} />
+    <Dropdown compact label={`How item ${idx + 1} is split: ${ITEM_MODES.find((m) => m.id === r.mode)!.label}. Change`} value={r.mode} options={modeOptions} onChange={(v) => update(r.id, { mode: v as ItemMode, claims: claimsFor(v as ItemMode, Object.keys(r.claims)), amount: v === 'bill' ? r.amount : r.amount.replace(/^-/, '') })} />
   );
   const nameOf = (id: string) => (id === me ? 'You' : (members.find((m) => m.id === id)?.name ?? '?'));
   const update = (id: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
@@ -118,7 +118,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
       const claims: Record<string, number> = {};
       for (const [m, v] of Object.entries(r.claims)) {
         if (!people.includes(m)) continue;
-        const n = r.mode === 'exact' ? (parseMoney(v || '0', currency) ?? 0) : Number(v || 0);
+        const n = r.mode === 'exact' ? (parseMoney(v || '0', currency) ?? 0) : Number((v || '0').replace(',', '.'));
         if (n > 0) claims[m] = n;
       }
       items[r.id] = { id: r.id, name: r.name.trim() || 'Item', amount: r.amount.trim().startsWith('-') && r.mode === 'bill' ? -amount : amount, mode: r.mode, order, claims };
@@ -135,6 +135,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
   if (!description.trim()) errors.push('Add a description');
   if (rows.length === 0) errors.push('Add at least one item');
   if (rows.some((r) => !(parseMoney(r.amount.replace(/^-/, ''), currency) ?? 0))) errors.push('Every item needs an amount');
+  if (rows.some((r) => r.mode === 'percent' && percentTotal(r.claims) > 100.1)) errors.push('Percentages can\'t add up to more than 100');
   if (total <= 0) errors.push('The bill must come to more than zero');
   if (!payer) errors.push('Choose who paid');
   if (people.length === 0) errors.push('Pick who was on the bill');
@@ -282,7 +283,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
                   <UserPlus size={18} aria-hidden /> Add
                 </Button>
               </form>
-              <p className="mt-1 text-[13px] text-ink2">You can skip this: people type their own name when they open the link.</p>
+              <p className="mt-1 text-[13px] text-ink2">People you add can tap their name when they open the link. Anyone else can type theirs.</p>
             </div>
           ) : (
           <>
@@ -327,8 +328,8 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
                 <input className={cx(inputCls, 'text-[17px] font-semibold')} aria-label={`Item ${idx + 1} name`} placeholder="Item" value={r.name} maxLength={60} onChange={(e) => update(r.id, { name: e.target.value })} />
                 <div className="flex items-center gap-2">
                   <div className="flex min-w-0 flex-1 items-center rounded-2xl border border-line bg-surface px-3 focus-within:border-primary">
-                    <span className="text-ink2" aria-hidden>{sym}</span>
-                    <input className="min-w-0 flex-1 bg-transparent py-3 pl-1 text-right font-semibold outline-none tabular" inputMode="decimal" aria-label={`Item ${idx + 1} amount`} placeholder="0.00" value={r.amount} onChange={(e) => update(r.id, { amount: e.target.value.replace(/[^\d.,-]/g, '') })} />
+                    <span className="text-ink2" aria-hidden>{r.amount.startsWith('-') ? '−' : ''}{sym}</span>
+                    <input className="min-w-0 flex-1 bg-transparent py-3 pl-1 text-right font-semibold outline-none tabular" inputMode="decimal" aria-label={`Item ${idx + 1} amount`} placeholder="0.00" value={r.amount.replace(/^-/, '')} onChange={(e) => update(r.id, { amount: (r.mode === 'bill' && (r.amount.startsWith('-') || e.target.value.includes('-')) ? '-' : '') + e.target.value.replace(/[^\d.,]/g, '') })} />
                   </div>
                   <button type="button" onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full" aria-label={`Remove item ${idx + 1}`}>
                     <Trash2 size={18} aria-hidden />
@@ -336,13 +337,14 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
                 </div>
                 {r.mode === 'bill' ? (
                   <>
-                    <p className="text-[14px] text-ink2">Shared in proportion to what each person had. Use a minus sign for a discount.</p>
+                    <p className="text-[14px] text-ink2">For tax, service, tips or a discount (not a dish). It's shared by how much each person had, so whoever ate more pays more of it.</p>
+                    <Toggle checked={r.amount.startsWith('-')} onChange={(on) => update(r.id, { amount: (on ? '-' : '') + r.amount.replace(/^-/, '') })} label="This is a discount" description="Takes money off the bill" />
                     <div className="flex justify-end">{modePicker(r, idx)}</div>
                   </>
                 ) : (
                   <div className="flex flex-wrap items-center gap-2">
                     {people.map((pid) => {
-                      const on = Boolean(r.claims[pid]);
+                      const on = pid in r.claims;
                       const m = members.find((x) => x.id === pid);
                       return (
                         <span key={pid} className={cx('inline-flex min-h-11 items-center gap-1 rounded-full pr-1 text-[14px] font-semibold', on ? 'bg-sel text-ink ring-2 ring-primary' : 'bg-surface2 text-ink2')}>
@@ -351,10 +353,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
                             aria-pressed={on}
                             aria-label={`${pid === me ? 'Mine: you' : nameOf(pid)} had ${r.name || `item ${idx + 1}`}`}
                             onClick={() => {
-                              const c = { ...r.claims };
-                              if (on) delete c[pid];
-                              else c[pid] = r.mode === 'exact' ? '' : '1';
-                              update(r.id, { claims: c });
+                              update(r.id, { claims: toggleClaim(r.mode, r.claims, pid) });
                             }}
                             className="inline-flex min-h-11 items-center gap-2 py-1 pr-2 pl-1"
                           >
@@ -366,12 +365,16 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
                             <input
                               className="w-16 rounded-full bg-surface px-2 py-1 text-center text-ink tabular outline-none ring-1 ring-line"
                               inputMode="decimal"
-                              aria-label={r.mode === 'shares' ? `${nameOf(pid)} shares` : `${nameOf(pid)} amount`}
-                              placeholder={r.mode === 'shares' ? '1' : '0.00'}
+                              aria-label={`${nameOf(pid)} ${r.mode === 'shares' ? 'shares' : r.mode === 'percent' ? 'percent' : 'amount'}`}
+                              placeholder={r.mode === 'shares' ? '1' : r.mode === 'percent' ? '0' : '0.00'}
                               value={r.claims[pid]}
-                              onChange={(e) => update(r.id, { claims: { ...r.claims, [pid]: e.target.value.replace(/[^\d.,]/g, '') } })}
+                              onChange={(e) => {
+                                const v = e.target.value.replace(/[^\d.,]/g, '');
+                                update(r.id, { claims: r.mode === 'percent' ? setPercent(r.claims, pid, v) : { ...r.claims, [pid]: v } });
+                              }}
                             />
                           )}
+                          {on && r.mode === 'percent' && <span className="pr-2" aria-hidden>%</span>}
                         </span>
                       );
                     })}

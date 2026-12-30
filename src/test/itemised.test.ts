@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeItemised, normaliseItemised } from '../lib/itemised';
+import { computeItemised, normaliseItemised, setPercent, toggleClaim } from '../lib/itemised';
 import type { BillItem, Expense, Itemised } from '../lib/types';
 
 let n = 0;
@@ -79,5 +79,22 @@ describe('itemised bills', () => {
       ['kal', 24000, 912],
       ['simon', 6000, 228],
     ]);
+  });
+});
+
+describe('percentage of one item', () => {
+  it('splits 20/80, leaves the rest unclaimed, and treats 3 × 33.33 as everything', () => {
+    const r = computeItemised(bill([item('Crab', 1000, 'percent', { simon: 20, kal: 80 })]), paidBySimon);
+    expect(r.totals.simon + r.totals.kal).toBe(1000);
+    expect(r.totals.kal).toBe(800);
+    const part = computeItemised(bill([item('Crab', 1000, 'percent', { kal: 30 })]), paidBySimon);
+    expect([part.totals.kal, part.unclaimed]).toEqual([300, 700]);
+    expect(computeItemised(bill([item('Crab', 1000, 'percent', { simon: 33.33, kal: 33.33, alex: 33.33 })]), paidBySimon).unclaimed).toBe(0);
+  });
+  it('fills in the other person', () => {
+    const two = toggleClaim('percent', toggleClaim('percent', {}, 'a'), 'b');
+    expect(two).toEqual({ a: '50', b: '50' });
+    expect(setPercent(two, 'a', '20')).toEqual({ a: '20', b: '80' });
+    expect(toggleClaim('percent', two, 'b')).toEqual({ a: '100' });
   });
 });

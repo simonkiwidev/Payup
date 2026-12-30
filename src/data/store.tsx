@@ -18,6 +18,8 @@ export interface StoreState {
   account: AccountInfo | null;
   authError: string | null;
   groupsLoaded: boolean;
+  /** signed in for the first time just now, so there are no groups to wait for */
+  fresh: boolean;
   groups: Group[];
   members: Record<string, Member[]>;
   expenses: Record<string, Expense[]>;
@@ -37,6 +39,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
   const [groups, setGroups] = useState<Group[]>([]);
   const [groupsLoaded, setGroupsLoaded] = useState(false);
+  const [fresh, setFresh] = useState(false);
   const [members, setMembers] = useState<Record<string, Member[]>>({});
   const [expenses, setExpenses] = useState<Record<string, Expense[]>>({});
   const [activity, setActivity] = useState<Record<string, Activity[]>>({});
@@ -59,7 +62,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setAccount(null);
         setGroups([]);
         setGroupsLoaded(false);
-        signInAnonymously(auth).catch((e: { code?: string; message?: string }) => {
+        signInAnonymously(auth).then(() => setFresh(true)).catch((e: { code?: string; message?: string }) => {
           setAuthError(e.code === 'auth/network-request-failed' ? 'offline' : (e.message ?? 'Sign-in failed'));
         });
       }
@@ -189,8 +192,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<StoreState>(
-    () => ({ uid, account, authError, groups, groupsLoaded, members, expenses, activity, loadedGroups }),
-    [uid, account, authError, groups, groupsLoaded, members, expenses, activity, loadedGroups],
+    () => ({ uid, account, authError, groups, groupsLoaded, fresh, members, expenses, activity, loadedGroups }),
+    [uid, account, authError, groups, groupsLoaded, fresh, members, expenses, activity, loadedGroups],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

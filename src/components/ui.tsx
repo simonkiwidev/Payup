@@ -153,9 +153,13 @@ export function Segmented<T extends string>({ value, options, onChange, label, f
 /* ---------- Modal (bottom sheet) ---------- */
 export function Modal({ open, onClose, title, children, footer, full }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; full?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close.current();
     window.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -164,7 +168,7 @@ export function Modal({ open, onClose, title, children, footer, full }: { open: 
       window.removeEventListener('keydown', onKey);
       document.body.style.overflow = prev;
     };
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   return (
     <div className="anim-fade fixed inset-0 z-50 flex items-end justify-center bg-black/45 sm:items-center" onClick={onClose}>

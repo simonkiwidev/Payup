@@ -1,4 +1,5 @@
 import {
+  browserPopupRedirectResolver,
   createUserWithEmailAndPassword,
   EmailAuthProvider,
   GoogleAuthProvider,
@@ -11,6 +12,7 @@ import {
   signInWithPopup,
   signOut as fbSignOut,
   type AuthError,
+  type PopupRedirectResolver,
   type User,
 } from 'firebase/auth';
 import { collection, getDocs, limit, query, where } from 'firebase/firestore';
@@ -24,6 +26,21 @@ import { restoreMembership } from './api';
  * already exists (made on another device), signs into it and moves this device's groups
  * across by re-joining them and re-claiming the same members.
  */
+
+// One shared copy of Firebase's pop-up helper, so it can be loaded ahead of the tap: iPhones block
+// a pop-up that opens too long after the tap. (Firebase makes its copy with `new`, which returns ours.)
+type PopupHelper = { _initialize: (a: typeof auth) => Promise<unknown> };
+const popupHelper = new (browserPopupRedirectResolver as unknown as new () => PopupHelper)();
+const popups = function () {
+  return popupHelper;
+} as unknown as PopupRedirectResolver;
+// Firebase checks `instanceof` the second time it's used
+(popups as unknown as { prototype: object }).prototype = Object.getPrototypeOf(popupHelper) as object;
+
+/** Get Google sign-in ready in the background; call it when a "Continue with Google" button is shown. */
+export function prepareGoogleSignIn() {
+  popupHelper._initialize(auth).catch(() => {});
+}
 
 export interface Membership {
   groupId: string;
@@ -97,7 +114,7 @@ export async function signInWithGoogle(memberships: Membership[]): Promise<Accou
   try {
     if (cur?.isAnonymous) {
       try {
-        const r = await linkWithPopup(cur, provider);
+        const r = await linkWithPopup(cur, provider, popups);
         afterSignIn(r.user);
         return { ok: true, moved: 0, failed: 0 };
       } catch (e) {
@@ -105,12 +122,12 @@ export async function signInWithGoogle(memberships: Membership[]): Promise<Accou
         if (code !== 'auth/credential-already-in-use' && code !== 'auth/email-already-in-use') throw e;
         // this Google account is already used on another device: switch to it and bring groups along
         const cred = GoogleAuthProvider.credentialFromError(e as AuthError);
-        const r = cred ? await signInWithCredential(auth, cred) : await signInWithPopup(auth, provider);
+        const r = cred ? await signInWithCredential(auth, cred) : await signInWithPopup(auth, provider, popups);
         afterSignIn(r.user);
         return { ok: true, ...(await moveMemberships(memberships)) };
       }
     }
-    const r = await signInWithPopup(auth, provider);
+    const r = await signInWithPopup(auth, provider, popups);
     afterSignIn(r.user);
     return { ok: true, ...(await moveMemberships(memberships)) };
   } catch (e) {

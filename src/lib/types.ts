@@ -74,6 +74,8 @@ export interface Expense {
   splitType: SplitType;
   splits: Split[];
   hasReceipt?: boolean;
+  /** payments on a "Split a bill": false = the sender says they paid, the payer hasn't confirmed. Absent = confirmed. */
+  confirmed?: boolean;
   /** an itemised bill: people tick the items they had */
   itemised?: Itemised;
   recurring: Recurring | null;
@@ -136,7 +138,7 @@ export interface PaymentDetail {
 }
 
 /** How one line on an itemised bill is shared. "bill" = % of bill (tax, service, tips, discounts). */
-export type ItemMode = 'equal' | 'shares' | 'exact' | 'bill';
+export type ItemMode = 'equal' | 'percent' | 'shares' | 'exact' | 'bill';
 
 export interface BillItem {
   id: string;
@@ -145,7 +147,7 @@ export interface BillItem {
   amount: number;
   mode: ItemMode;
   order: number;
-  /** memberId → 1 (equal), share count (shares) or minor units (exact). Absent = not ticked. */
+  /** memberId → 1 (equal), share count (shares), percent (percent) or minor units (exact). Absent = not ticked. */
   claims: Record<string, number>;
 }
 

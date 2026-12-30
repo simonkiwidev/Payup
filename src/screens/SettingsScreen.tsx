@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { CurrencyPicker } from '../components/pickers';
 import { useToast } from '../components/toast';
 import { Button, Field, Header, Modal, Screen, SectionTitle, Segmented, inputCls } from '../components/ui';
-import { restoreMembership, saveMyPaymentDetails } from '../data/api';
+import { renameMe, restoreMembership, saveMyPaymentDetails } from '../data/api';
 import { PaymentDetailsEditor } from '../components/PaymentDetailsEditor';
 import { AccountCard } from '../components/AccountCard';
 import type { PaymentDetail } from '../lib/types';
@@ -76,10 +76,10 @@ export default function SettingsScreen() {
       <AccountCard />
       <SectionTitle>You</SectionTitle>
       <div className="card mx-4 space-y-4 p-4">
-        <Field label="Default name" hint="Used when you join or create groups.">
+        <Field label="My name" hint="Friends see this in your groups and bills.">
           <div className="flex gap-2">
             <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
-            <Button variant="secondary" disabled={!name.trim() || name.trim() === p.name} onClick={() => { prefs.setName(name); toast('Saved'); }}>
+            <Button variant="secondary" disabled={!name.trim() || name.trim() === p.name} onClick={() => { renameMe(store.groups, store.members, [p.name, store.account?.email?.split('@')[0] ?? ''], name); prefs.setName(name); toast('Saved'); }}>
               Save
             </Button>
           </div>

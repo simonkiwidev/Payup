@@ -1,13 +1,15 @@
-import { AlertTriangle, BellRing, Check, CheckCircle2, Copy, HandCoins, ListChecks, Pencil, Share2, Undo2, Wallet } from 'lucide-react';
-import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { AlertTriangle, BellRing, Check, CheckCircle2, Clock, Copy, HandCoins, ListChecks, Pencil, Share2, Undo2, UserPlus, Wallet } from 'lucide-react';
+import { useState } from 'react';
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { AssignSheet } from '../components/AssignSheet';
 import { useToast } from '../components/toast';
-import { Avatar, Button, EmptyState, Header, IconButton, Screen, SectionTitle, SkeletonList, cx } from '../components/ui';
-import { flagItem, nudgeBill, recordBillPayment, setExpenseDeleted } from '../data/api';
+import { Avatar, Button, EmptyState, Header, IconButton, Modal, Screen, SectionTitle, SkeletonList, cx, inputCls } from '../components/ui';
+import { addMember, confirmPayments, flagItem, nudgeBill, recordBillPayment, setExpenseDeleted } from '../data/api';
 import { useGroupData } from '../data/store';
 import { formatLongDate } from '../lib/dates';
 import { computeItemised, itemList } from '../lib/itemised';
 import { formatMoney } from '../lib/money';
-import { billLink, billStatus } from '../lib/quickBill';
+import { billLink, billStatus, nudgeText } from '../lib/quickBill';
 import { detailsFor } from '../lib/settle';
 import { shareText } from '../lib/share';
 import type { Expense } from '../lib/types';
@@ -25,11 +27,18 @@ function sawTickList(billId: string) {
 export default function QuickBillScreen() {
   const { groupId } = useParams();
   const [params] = useSearchParams();
+  const joined = Boolean((useLocation().state as { joined?: boolean } | null)?.joined);
+  const [assigning, setAssigning] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState('');
   const toast = useToast();
   const { group, members, allExpenses, me, loaded, groupsLoaded } = useGroupData(groupId);
   if (!group) return groupsLoaded ? <NotFound /> : <Screen><Header back="/" /><SkeletonList /></Screen>;
   if (group.kind !== 'bill') return <Navigate to={`/g/${group.id}`} replace />;
   if (!loaded) return <Screen><Header back="/" title="Bill" /><SkeletonList /></Screen>;
+
+  // not on this bill yet (or this name was opened on another phone): choose who you are
+  if (!me) return <Navigate to={`/join/${group.id}?code=${group.inviteCode}&bill=1`} replace />;
 
   const st = billStatus(members, allExpenses);
   if (!st) {
@@ -56,7 +65,7 @@ export default function QuickBillScreen() {
   const who = (id: string) => (id === me ? 'You' : nm(id));
   const mine = st.people.find((p) => p.id === me);
   // someone who hasn't ticked yet goes straight to the list, the first time
-  if (!iPaid && mine && !mine.ticked && !sawTickList(bill.id)) return <Navigate to={`/g/${group.id}/e/${bill.id}/claim`} replace />;
+  if (!iPaid && mine && (!mine.ticked || joined) && !sawTickList(bill.id)) return <Navigate to={`/g/${group.id}/e/${bill.id}/claim`} replace />;
   const res = computeItemised(it, bill.payers.map((p) => ({ memberId: p.memberId, amount: p.origAmount ?? p.amount })));
   const details = detailsFor(members.find((m) => m.id === payer)?.paymentDetails, cur);
   const link = billLink(location.origin, group, bill, nm(payer));
@@ -77,7 +86,11 @@ export default function QuickBillScreen() {
   };
   const pay = (from: string, amount: number) => {
     const e = recordBillPayment(group, members, from, payer, amount, me);
-    toast(from === me ? `Marked as paid: ${formatMoney(amount, cur)} to ${nm(payer)}` : `${nm(from)} marked as paid`, { label: 'Undo', run: () => setExpenseDeleted(group, members, e, true, me) });
+    toast(from === me ? `Marked as paid. ${nm(payer)} will confirm it` : `Confirmed: ${nm(from)} paid you`, { label: 'Undo', run: () => setExpenseDeleted(group, members, e, true, me) });
+  };
+  const confirm = (from: string) => {
+    confirmPayments(group, members, payments(from).filter((e) => e.confirmed === false), me);
+    toast(`Confirmed: ${nm(from)} paid you`);
   };
   const undoPay = (from: string) => {
     const last = payments(from)[0];
@@ -92,7 +105,7 @@ export default function QuickBillScreen() {
   const leftWords = `${left.length} item${left.length === 1 ? '' : 's'}`;
   const nudge = async () => {
     nudgeBill(group, members, bill, me!);
-    const r = await shareText(`Still not claimed on ${bill.description}: ${left.map((i) => i.name).join(', ')}. Had one of these? Tap to tick it:`, `Split: ${bill.description}`, link);
+    const r = await shareText(nudgeText(bill.description, left.map((i) => ({ name: i.name, amount: res.perItem[i.id].unclaimed })), cur, link));
     if (r === 'copied') toast('Nudge copied – paste it in your group chat');
     else if (r === 'failed') toast("Couldn't share the nudge", undefined, 'error');
   };
@@ -122,7 +135,7 @@ export default function QuickBillScreen() {
         <p className="money mt-1 text-[40px] leading-none font-bold">{formatMoney(bill.amount, cur)}</p>
         {st.done ? (
           <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-sel px-3 py-1.5 font-semibold">
-            <CheckCircle2 size={18} aria-hidden /> All done: every item claimed and everyone's paid
+            <CheckCircle2 size={18} aria-hidden /> All done: every item claimed and every payment confirmed
           </p>
         ) : (
           <p className="mt-3 text-[15px] text-ink2">
@@ -130,7 +143,7 @@ export default function QuickBillScreen() {
             {st.sharing > 0 && (
               <>
                 {' '}
-                · <b className="text-ink">{st.paidUp}</b> of {st.sharing} paid
+                · <b className="text-ink">{st.paidUp}</b> of {st.sharing} paid{st.toConfirm > 0 && <> · <b className="text-ink">{st.toConfirm} to confirm</b></>}
               </>
             )}
           </p>
@@ -218,8 +231,9 @@ export default function QuickBillScreen() {
                   </>
                 ) : (
                   <p className="mt-2 flex items-center gap-2 font-semibold">
-                    <Check size={18} aria-hidden /> You've paid {nm(payer)}
-                    {payments(me!).length > 0 && (
+                    {mine.pending > 0 ? <Clock size={18} className="shrink-0" aria-hidden /> : <Check size={18} className="shrink-0" aria-hidden />}
+                    {mine.pending > 0 ? `Paid. Waiting for ${nm(payer)} to confirm` : `Paid and confirmed by ${nm(payer)}`}
+                    {mine.pending > 0 && (
                       <button type="button" onClick={() => undoPay(me!)} className="ml-auto inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-[14px] text-primary-text">
                         <Undo2 size={16} aria-hidden /> Undo
                       </button>
@@ -249,27 +263,59 @@ export default function QuickBillScreen() {
             <span className="min-w-0 flex-1">
               <span className="block font-semibold">{who(p.id)}</span>
               <span className="block text-[13px] text-ink2">
-                {!p.ticked && p.share === 0 ? "Hasn't ticked anything yet" : p.owes === 0 ? `Paid · ${formatMoney(p.share, cur)}` : `Owes ${formatMoney(p.owes, cur)}`}
+                {!p.ticked && p.share === 0 ? "Hasn't ticked anything yet" : p.pending > 0 ? `${iPaid ? 'Says they paid' : 'Paid'} ${formatMoney(p.pending, cur)} · not confirmed${p.owes > 0 ? ` · owes ${formatMoney(p.owes, cur)} more` : ''}` : p.owes === 0 ? `Paid ${formatMoney(p.share, cur)} · confirmed` : `Owes ${formatMoney(p.owes, cur)}`}
               </span>
             </span>
-            {p.owes === 0 && p.share > 0 && <Check size={18} aria-label="paid" />}
-            {iPaid && p.owes > 0 && (
-              <button type="button" onClick={() => pay(p.id, p.owes)} className="inline-flex min-h-11 items-center rounded-full bg-surface2 px-3 text-[14px] font-semibold" aria-label={`Mark ${nm(p.id)} as paid`}>
-                Mark paid
+            {p.owes === 0 && p.share > 0 && (p.pending > 0 ? <Clock size={18} aria-hidden /> : <Check size={18} aria-hidden />)}
+            {iPaid && p.pending > 0 && (
+              <button type="button" onClick={() => confirm(p.id)} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-primary px-4 text-[14px] font-semibold text-white" aria-label={`Confirm ${nm(p.id)}'s payment`}>
+                <Check size={16} aria-hidden /> Confirm
               </button>
             )}
-            {iPaid && p.owes === 0 && payments(p.id).length > 0 && (
+            {iPaid && p.owes > 0 && p.pending === 0 && (
+              <button type="button" onClick={() => pay(p.id, p.owes)} className="inline-flex min-h-11 items-center rounded-full bg-surface2 px-3 text-[14px] font-semibold" aria-label={`Got the money from ${nm(p.id)}`}>
+                Got the money
+              </button>
+            )}
+            {iPaid && p.owes === 0 && p.pending === 0 && payments(p.id).length > 0 && (
               <button type="button" onClick={() => undoPay(p.id)} className="inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-[14px] font-semibold text-primary-text" aria-label={`Undo ${nm(p.id)}'s payment`}>
                 <Undo2 size={16} aria-hidden /> Undo
               </button>
             )}
           </li>
         ))}
-        {st.people.length === 0 && <li className="p-3 text-[14px] text-ink2">Nobody's opened the link yet.</li>}
+        {st.people.length === 0 && <li className="p-3 text-[14px] text-ink2">Nobody's on the bill yet. Send the link, or add people yourself.</li>}
+        {iPaid && (
+          <li>
+            <button type="button" onClick={() => setAdding(true)} className="flex min-h-14 w-full items-center gap-3 px-4 font-semibold text-primary-text">
+              <UserPlus size={20} aria-hidden /> Add someone
+            </button>
+          </li>
+        )}
       </ul>
+      <Modal open={adding} onClose={() => setAdding(false)} title="Add someone">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!newName.trim()) return;
+            addMember(group.id, newName, members.length, me);
+            toast(`${newName.trim()} added`);
+            setNewName('');
+            setAdding(false);
+          }}
+        >
+          <p className="mb-3 text-[14px] text-ink2">They can tap this name when they open the link, or you can choose what they had yourself.</p>
+          <input className={inputCls} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Name" aria-label="Name" maxLength={40} />
+          <Button type="submit" block className="mt-4" disabled={!newName.trim()}>
+            Add
+          </Button>
+        </form>
+      </Modal>
+      {assigning && it.items[assigning] && <AssignSheet group={group} members={members} bill={bill} item={it.items[assigning]} me={me} onClose={() => setAssigning(null)} />}
 
       <SectionTitle>Items</SectionTitle>
-      <ItemList bill={bill} res={res} me={me} iPaid={iPaid} showLeft={iPaid || nudged} nameOf={(id) => (id === me ? 'you' : nm(id))} flaggedBy={flaggedBy} onFlag={(itemId, on) => me && flagItem(group, members, bill, itemId, me, on)} />
+      {iPaid && <p className="-mt-1 px-5 pb-2 text-[14px] text-ink2">Tap an item to say who had it.</p>}
+      <ItemList bill={bill} res={res} me={me} iPaid={iPaid} showLeft={iPaid || nudged} nameOf={(id) => (id === me ? 'you' : nm(id))} flaggedBy={flaggedBy} onAssign={setAssigning} onFlag={(itemId, on) => flagItem(group, members, bill, itemId, me, on)} />
       {st.unclaimed > 0 && (
         <p className="mx-4 mt-2 rounded-2xl bg-surface2 p-3 text-[14px]">
           {formatMoney(st.unclaimed, cur)} not claimed yet: {it.unclaimed === 'everyone' ? 'split between everyone' : `${iPaid ? 'you are' : `${nm(payer)} is`} covering it`} for now.
@@ -304,7 +350,7 @@ function PayDetails({ details, payerName, onCopy }: { details: ReturnType<typeof
   );
 }
 
-function ItemList({ bill, res, me, iPaid, showLeft, nameOf, flaggedBy, onFlag }: { bill: Expense; res: ReturnType<typeof computeItemised>; me: string | null; iPaid: boolean; showLeft: boolean; nameOf: (id: string) => string; flaggedBy: (itemId: string) => string[]; onFlag: (itemId: string, on: boolean) => void }) {
+function ItemList({ bill, res, me, iPaid, showLeft, nameOf, flaggedBy, onFlag, onAssign }: { bill: Expense; res: ReturnType<typeof computeItemised>; me: string | null; iPaid: boolean; showLeft: boolean; nameOf: (id: string) => string; flaggedBy: (itemId: string) => string[]; onFlag: (itemId: string, on: boolean) => void; onAssign: (itemId: string) => void }) {
   const cur = bill.currency;
   return (
     <ul className="card mx-4 divide-y divide-line overflow-hidden">
@@ -319,20 +365,22 @@ function ItemList({ bill, res, me, iPaid, showLeft, nameOf, flaggedBy, onFlag }:
         const soft = isMine ? 'text-white/85' : isLeft ? '' : 'text-ink2';
         return (
           <li key={item.id} className={cx('p-3', isMine && 'bg-primary text-white', isLeft && 'bg-accent text-accent-ink')}>
-            <div className="flex items-start gap-3">
+            <div className="relative flex items-start gap-3">
+              {iPaid && item.mode !== 'bill' && <button type="button" onClick={() => onAssign(item.id)} className="absolute -inset-3" aria-label={`Who had ${item.name}?`} />}
               <span className="min-w-0 flex-1">
                 {isMine && (
                   <span className="mb-0.5 flex items-center gap-1 text-[12px] font-bold tracking-wider uppercase">
                     <Check size={14} strokeWidth={3} aria-hidden /> {iPaid ? 'Yours' : 'You had this'}
                   </span>
                 )}
-                {isLeft && <span className="mb-0.5 block text-[12px] font-bold tracking-wider uppercase">Not claimed</span>}
+                {isLeft && <span className="mb-0.5 block text-[12px] font-bold tracking-wider uppercase">{whoHad.length ? 'Partly claimed' : 'Not claimed'}</span>}
                 <span className={cx('block font-semibold', (isMine || isLeft) && 'text-[17px]')}>{item.name}</span>
                 <span className={cx('block text-[13px]', soft)}>
-                  {item.mode === 'bill' ? '% of bill: shared in proportion' : whoHad.length ? whoHad.map(nameOf).join(', ') : isLeft ? 'Nobody has ticked this' : <b className="text-ink">Not claimed yet</b>}
+                  {item.mode === 'bill' ? '% of bill: shared in proportion' : whoHad.length ? whoHad.map((m) => nameOf(m) + (item.mode === 'percent' ? ` ${item.claims[m]}%` : '')).join(', ') : isLeft ? 'Nobody has ticked this' : <b className="text-ink">Not claimed yet</b>}
                 </span>
               </span>
               <span className="tabular font-semibold">{formatMoney(item.amount, cur)}</span>
+              {iPaid && item.mode !== 'bill' && <Pencil size={16} className="mt-1 shrink-0" aria-hidden />}
             </div>
             {(flags.length > 0 || !iPaid) && (
               <div className="mt-1 flex items-center gap-2">

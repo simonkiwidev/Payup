@@ -9,19 +9,20 @@ import { myMemberId, StoreProvider, useStore } from './data/store';
 import { firebaseConfigured } from './lib/firebase';
 import { applyTheme } from './lib/prefs';
 import { usePrefs } from './lib/usePrefs';
-import GroupsHome from './screens/GroupsHome';
 import JoinScreen from './screens/JoinScreen';
 import ClaimScreen from './screens/ClaimScreen';
 import { ClaimPrompt } from './components/ClaimPrompt';
+import { NamePrompt } from './components/NamePrompt';
 import SplitStart from './screens/SplitStart';
 import QuickBillScreen from './screens/QuickBillScreen';
 import NotFound from './screens/NotFound';
 import SetupNeeded from './screens/SetupNeeded';
-import Welcome from './screens/Welcome';
 
 // Screens someone opening a shared link doesn't need are downloaded just after the first
 // one is up, so the first open is quicker and they're still there if the phone goes offline.
 const screens = {
+  GroupsHome: () => import('./screens/GroupsHome'),
+  Welcome: () => import('./screens/Welcome'),
   ActivityScreen: () => import('./screens/ActivityScreen'),
   BalancesScreen: () => import('./screens/BalancesScreen'),
   ExpenseDetail: () => import('./screens/ExpenseDetail'),
@@ -35,6 +36,8 @@ const screens = {
   SettleUp: () => import('./screens/SettleUp'),
   TotalsScreen: () => import('./screens/TotalsScreen'),
 };
+const GroupsHome = lazy(screens.GroupsHome);
+const Welcome = lazy(screens.Welcome);
 const ActivityScreen = lazy(screens.ActivityScreen);
 const BalancesScreen = lazy(screens.BalancesScreen);
 const ExpenseDetail = lazy(screens.ExpenseDetail);
@@ -97,7 +100,7 @@ function Shell() {
   }, []);
 
   // a group link goes straight to "Which one are you?"; the name comes from who they pick
-  if (!name && !loc.pathname.startsWith('/join/')) return <Welcome onDone={() => force((n) => n + 1)} />;
+  if (!name && !loc.pathname.startsWith('/join/')) return <Suspense fallback={null}><Welcome onDone={() => force((n) => n + 1)} /></Suspense>;
 
   const tabRoot = loc.pathname === '/' || loc.pathname === '/activity' || loc.pathname === '/settings';
 
@@ -133,6 +136,7 @@ function Shell() {
       </main>
       {tabRoot && <TabBar unread={loc.pathname === '/activity' ? 0 : unread} />}
       <ClaimPrompt />
+      {!loc.pathname.startsWith('/join/') && <NamePrompt />}
     </>
   );
 }

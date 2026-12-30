@@ -48,7 +48,7 @@ function Claim({ groupId, expenseId }: { groupId: string; expenseId: string }) {
     const item = it.items[id];
     const v = mine[id];
     if (!v) return null;
-    const n = item.mode === 'exact' ? (parseMoney(v, cur) ?? 0) : Number(v);
+    const n = item.mode === 'exact' ? (parseMoney(v, cur) ?? 0) : Number(v.replace(',', '.'));
     return n > 0 ? n : null;
   };
 
@@ -113,6 +113,7 @@ function Claim({ groupId, expenseId }: { groupId: string; expenseId: string }) {
                   onClick={() => setMine((s) => {
                     const c = { ...s };
                     if (on) delete c[item.id];
+                    else if (item.mode === 'percent') c[item.id] = String(Math.max(0, Math.round((100 - others.reduce((a, m) => a + item.claims[m], 0)) * 100) / 100) || '');
                     else c[item.id] = item.mode === 'exact' ? '' : '1';
                     return c;
                   })}
@@ -141,6 +142,12 @@ function Claim({ groupId, expenseId }: { groupId: string; expenseId: string }) {
                       <Plus size={16} aria-hidden />
                     </button>
                   </div>
+                )}
+                {on && item.mode === 'percent' && (
+                  <label className="mt-2 flex items-center gap-2 pl-11 text-[14px]">
+                    My part:
+                    <input className="w-20 rounded-xl bg-surface2 px-2 py-2 text-right font-semibold text-ink tabular outline-none" inputMode="decimal" aria-label={`My percent of ${item.name}`} placeholder="0" value={mine[item.id] ?? ''} onChange={(ev) => setMine((s) => ({ ...s, [item.id]: ev.target.value.replace(/[^\d.,]/g, '') }))} /> %
+                  </label>
                 )}
                 {on && item.mode === 'exact' && (
                   <label className="mt-2 flex items-center gap-2 pl-11 text-[14px]">

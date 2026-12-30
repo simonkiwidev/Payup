@@ -1,6 +1,6 @@
 import { CheckCircle2, Loader2, LogOut, Mail } from 'lucide-react';
-import { useState } from 'react';
-import { createEmailAccount, resetPassword, signInWithEmail, signInWithGoogle, signOut, type Membership } from '../data/account';
+import { useEffect, useState } from 'react';
+import { createEmailAccount, prepareGoogleSignIn, resetPassword, signInWithEmail, signInWithGoogle, signOut, type Membership } from '../data/account';
 import { myMemberId, useStore } from '../data/store';
 import { useOnline } from './OfflineBanner';
 import { useToast } from './toast';
@@ -33,6 +33,10 @@ export function AccountCard() {
   const [busy, setBusy] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
+  const anonymous = account?.isAnonymous;
+  useEffect(() => {
+    if (anonymous) prepareGoogleSignIn();
+  }, [anonymous]);
 
   const done = (r: Awaited<ReturnType<typeof signInWithGoogle>>, verb: string) => {
     if (!r.ok) return toast(r.error, undefined, 'error');

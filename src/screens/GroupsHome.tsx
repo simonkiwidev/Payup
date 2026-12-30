@@ -203,11 +203,11 @@ function BillCard({ row, st }: { row: Row; st: BillStatus }) {
   const line = st.done
     ? 'Done: everyone has paid'
     : iPaid
-      ? `${st.paidUp} of ${st.sharing} paid · ${st.itemsClaimed} of ${st.itemsTotal} items claimed`
+      ? `${st.toConfirm ? `${st.toConfirm} payment${st.toConfirm === 1 ? '' : 's'} to confirm · ` : ''}${st.paidUp} of ${st.sharing} paid · ${st.itemsClaimed} of ${st.itemsTotal} items claimed`
       : mine && !mine.ticked
         ? 'Tick what you had'
         : mine && mine.owes === 0
-          ? "You've paid"
+          ? mine.pending ? 'Paid, not confirmed yet' : 'Paid and confirmed'
           : '';
   return (
     <Link to={`/b/${g.id}`} className="card flex items-center gap-4 p-4 active:scale-[0.99]">

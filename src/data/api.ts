@@ -1,12 +1,12 @@
 import {
-  arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, runTransaction, setDoc, updateDoc, writeBatch, type WriteBatch,
+  arrayUnion, collection, deleteDoc, deleteField, disableNetwork, doc, enableNetwork, getDoc, getDocs, runTransaction, setDoc, updateDoc, writeBatch, type WriteBatch,
 } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
 import { randomId } from '../lib/id';
 import { formatMoney } from '../lib/money';
 import { dueOccurrences, parseISO, todayISO } from '../lib/dates';
 import { prefs } from '../lib/prefs';
-import type { Activity, Expense, Group, GroupType, Member, PaymentDetail } from '../lib/types';
+import type { Activity, Expense, Group, GroupType, ItemMode, Member, PaymentDetail } from '../lib/types';
 
 /**
  * Writes are fire-and-forget: Firestore applies them to the local cache immediately
@@ -95,6 +95,12 @@ export function updateMember(groupId: string, memberId: string, patch: Partial<O
   bg(updateDoc(doc(db, 'groups', groupId, 'members', memberId), patch), 'update member');
 }
 
+/** I changed my name: use it wherever I still appear under one of my old ones. */
+export function renameMe(groups: Group[], members: Record<string, Member[]>, oldNames: string[], name: string) {
+  const old = new Set(oldNames.map((n) => n.trim().toLowerCase()).filter(Boolean));
+  for (const g of groups) for (const m of members[g.id] ?? []) if (m.claimedBy === uid() && m.name !== name.trim() && old.has(m.name.toLowerCase())) updateMember(g.id, m.id, { name: name.trim() });
+}
+
 /** Mark `memberId` as "me" on this device (and un-claim any other member I had claimed). */
 export function claimMember(group: Group, members: Member[], memberId: string, announce = false) {
   const b = writeBatch(db);
@@ -120,6 +126,15 @@ export async function joinGroup(groupId: string, code: string): Promise<void> {
   b.set(doc(db, 'joins', `${groupId}_${u}`), { groupId, uid: u, code, at: Date.now() });
   b.update(doc(db, 'groups', groupId), { memberUids: arrayUnion(u) });
   await withTimeout(b.commit(), 15000);
+}
+
+/** Drop a connection that may be stuck and open a new one. Nothing waiting to be saved is lost. */
+export async function refreshConnection() {
+  try {
+    await disableNetwork(db);
+  } finally {
+    await enableNetwork(db);
+  }
 }
 
 export async function isGroupMember(groupId: string): Promise<boolean> {
@@ -393,9 +408,43 @@ export function recordBillPayment(group: Group, members: Member[], from: string,
     payers: [{ memberId: from, amount, origAmount: amount }],
     splitType: 'exact', splits: [{ memberId: to, value: amount, amount, origAmount: amount }],
     hasReceipt: false, recurring: null, createdBy: actor ?? '', createdAt: now, updatedBy: null, updatedAt: null, deleted: false,
+    // the person who gets the money confirms it; if they record it themselves, that's the confirmation
+    confirmed: actor === to,
   };
   saveExpense({ group, members, expense: e, before: null, actor });
   return e;
+}
+
+/** The payer checked and got the money. */
+export function confirmPayments(group: Group, members: Member[], payments: Expense[], me: string) {
+  const b = writeBatch(db);
+  for (const p of payments) {
+    b.update(doc(db, 'groups', group.id, 'expenses', p.id), { confirmed: true, updatedAt: Date.now(), updatedBy: me });
+    logActivity(b, group.id, { type: 'payment', memberId: me, expenseId: p.id, summary: `${nameOf(members, me)} confirmed ${nameOf(members, p.payers[0]?.memberId)}'s payment of ${formatMoney(p.groupAmount, group.currency)}` });
+  }
+  bg(b.commit(), 'confirm payment');
+}
+
+/** The payer says who had an item. Only what changed is written, so other people's ticks survive. */
+export function assignItem(group: Group, members: Member[], e: Expense, itemId: string, mode: ItemMode, claims: Record<string, number>, me: string) {
+  const item = e.itemised!.items[itemId];
+  const path = `itemised.items.${itemId}`;
+  const patch: Record<string, unknown> = { updatedAt: Date.now(), updatedBy: me };
+  if (mode !== item.mode) {
+    patch[`${path}.mode`] = mode;
+    patch[`${path}.claims`] = claims;
+  } else {
+    for (const id of new Set([...Object.keys(item.claims ?? {}), ...Object.keys(claims)])) {
+      if ((item.claims?.[id] ?? 0) !== (claims[id] ?? 0)) patch[`${path}.claims.${id}`] = claims[id] ? claims[id] : deleteField();
+    }
+  }
+  const joining = Object.keys(claims).filter((id) => !e.itemised!.people.includes(id));
+  if (joining.length) patch['itemised.people'] = arrayUnion(...joining);
+  const b = writeBatch(db);
+  b.update(doc(db, 'groups', group.id, 'expenses', e.id), patch);
+  const who = Object.keys(claims).map((id) => nameOf(members, id)).join(', ');
+  logActivity(b, group.id, { type: 'expense_edited', memberId: me, expenseId: e.id, summary: `${nameOf(members, me)} put “${item.name}” down for ${who || 'nobody'} on “${e.description}”` });
+  bg(b.commit(), 'assign item');
 }
 
 /**

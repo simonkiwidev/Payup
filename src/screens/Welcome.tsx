@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { prefs } from '../lib/prefs';
 import { Button, inputCls } from '../components/ui';
 import { CurrencyPicker } from '../components/pickers';
 import { currencyName } from '../lib/currencies';
 import { EmailSheet, GoogleLogo } from '../components/AccountCard';
 import { useToast } from '../components/toast';
-import { signInWithGoogle } from '../data/account';
+import { prepareGoogleSignIn, signInWithGoogle } from '../data/account';
 import { auth } from '../lib/firebase';
 import { PaymentDetailsEditor } from '../components/PaymentDetailsEditor';
 import { saveMyPaymentDetails } from '../data/api';
@@ -15,18 +15,48 @@ export default function Welcome({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState('');
   const [emailOpen, setEmailOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [step, setStep] = useState<'name' | 'pay'>('name');
+  const [step, setStep] = useState<'name' | 'pay' | 'who'>('name');
   const [cur, setCur] = useState(prefs.getDefaultCurrency());
   const [pickCur, setPickCur] = useState(false);
   const [details, setDetails] = useState<PaymentDetail[]>([]);
   const toast = useToast();
+  useEffect(prepareGoogleSignIn, []);
   const finish = (r: Awaited<ReturnType<typeof signInWithGoogle>>) => {
     if (!r.ok) return toast(r.error, undefined, 'error');
     const u = auth.currentUser;
-    if (!prefs.getName()) prefs.setName(name.trim() || u?.displayName?.split(' ')[0] || u?.email?.split('@')[0] || 'Me');
     toast('Signed in');
+    const known = prefs.getName() || name.trim() || u?.displayName?.split(' ')[0];
+    // never guess a name from the email address: ask
+    if (!known) return setStep('who');
+    prefs.setName(known);
     onDone();
   };
+  if (step === 'who') {
+    return (
+      <div className="pt-safe flex min-h-full flex-col bg-primary">
+        <form
+          className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-8"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!name.trim()) return;
+            prefs.setName(name);
+            onDone();
+          }}
+        >
+          <div className="card p-5">
+            <label htmlFor="who-name" className="block text-[26px] leading-tight font-bold">
+              What's your name?
+            </label>
+            <p className="mt-2 mb-4 text-ink2">You're signed in. Friends will see this name in your groups and bills.</p>
+            <input id="who-name" autoFocus autoComplete="given-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
+            <Button type="submit" block className="mt-4" disabled={!name.trim()}>
+              Continue
+            </Button>
+          </div>
+        </form>
+      </div>
+    );
+  }
   if (step === 'pay') {
     const finishPay = (save: boolean) => {
       if (save) saveMyPaymentDetails(details, []);
