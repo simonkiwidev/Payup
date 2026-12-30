@@ -5,7 +5,8 @@ import { DeleteSplit } from '../components/DeleteSplit';
 import { AssignSheet } from '../components/AssignSheet';
 import { useToast } from '../components/toast';
 import { Avatar, Button, EmptyState, Header, IconButton, Modal, Screen, SectionTitle, SkeletonList, cx, inputCls } from '../components/ui';
-import { addMember, confirmPayments, flagItem, nudgeBill, recordBillPayment, setExpenseDeleted } from '../data/api';
+import { PayDetailList } from '../components/PayDetailList';
+import { addMember, confirmPayments, flagItem, nudgeBill, recordBillPayment, setExpenseDeleted, saveMyClaims } from '../data/api';
 import { useGroupData } from '../data/store';
 import { formatLongDate } from '../lib/dates';
 import { computeItemised, itemList } from '../lib/itemised';
@@ -101,6 +102,20 @@ export default function QuickBillScreen() {
       setExpenseDeleted(group, members, last, true, me);
       toast('Payment removed');
     }
+  };
+  // tap an item to tick or untick it for myself
+  const tick = (itemId: string) => {
+    const item = it.items[itemId];
+    let v: number | null = null;
+    if (!(item.claims?.[me!] > 0)) {
+      const others = Object.values(item.claims ?? {}).reduce((a, x) => a + x, 0);
+      v = item.mode === 'percent' ? Math.round((100 - others) * 100) / 100 : item.mode === 'exact' ? 0 : 1;
+      // how much is mine has to be typed
+      if (v <= 0) return setAssigning(itemId);
+    }
+    // one line in the activity feed when someone starts ticking, not one per tap
+    const first = !itemList(it).some((i) => i.claims?.[me!] > 0);
+    saveMyClaims(group, members, bill, me!, { [itemId]: v }, false, first);
   };
   const flaggedBy = (itemId: string) => Object.keys(it.flags?.[itemId] ?? {});
   const left = itemList(it).filter((i) => i.mode !== 'bill' && (res.perItem[i.id]?.unclaimed ?? 0) > 0);
@@ -227,7 +242,7 @@ export default function QuickBillScreen() {
                 {mine.owes > 0 ? (
                   <>
                     {mine.owes !== mine.share && <p className="mt-1 text-[14px] text-ink2">{formatMoney(mine.owes, cur)} still to pay</p>}
-                    <PayDetails details={details} payerName={nm(payer)} onCopy={(v, m) => copy(v, `${m} details copied`)} />
+                    <PayDetails details={details} payerName={nm(payer)} />
                     <Button block className="mt-3" onClick={() => pay(me!, mine.owes)}>
                       <HandCoins size={18} aria-hidden /> I've paid {formatMoney(mine.owes, cur)}
                     </Button>
@@ -317,8 +332,8 @@ export default function QuickBillScreen() {
       {assigning && it.items[assigning] && <AssignSheet group={group} members={members} bill={bill} item={it.items[assigning]} me={me} onClose={() => setAssigning(null)} />}
 
       <SectionTitle>Items</SectionTitle>
-      <p className="-mt-1 px-5 pb-2 text-[14px] text-ink2">Tap an item to split it or say who had it.</p>
-      <ItemList bill={bill} res={res} me={me} iPaid={iPaid} showLeft={iPaid || nudged} nameOf={(id) => (id === me ? 'you' : nm(id))} flaggedBy={flaggedBy} onAssign={setAssigning} onFlag={(itemId, on) => flagItem(group, members, bill, itemId, me, on)} />
+      <p className="-mt-1 px-5 pb-2 text-[14px] text-ink2">Tap an item to tick it. The pencil splits it or says who else had it.</p>
+      <ItemList bill={bill} res={res} me={me} iPaid={iPaid} showLeft={iPaid || nudged} nameOf={(id) => (id === me ? 'you' : nm(id))} flaggedBy={flaggedBy} onAssign={setAssigning} onTick={tick} onFlag={(itemId, on) => flagItem(group, members, bill, itemId, me, on)} />
       {st.unclaimed > 0 && (
         <p className="mx-4 mt-2 rounded-2xl bg-surface2 p-3 text-[14px]">
           {formatMoney(st.unclaimed, cur)} not claimed yet: {it.unclaimed === 'everyone' ? 'split between everyone' : `${iPaid ? 'you are' : `${nm(payer)} is`} covering it`} for now.
@@ -335,32 +350,19 @@ export default function QuickBillScreen() {
   );
 }
 
-function PayDetails({ details, payerName, onCopy }: { details: ReturnType<typeof detailsFor>; payerName: string; onCopy: (value: string, method: string) => void }) {
+function PayDetails({ details, payerName }: { details: ReturnType<typeof detailsFor>; payerName: string }) {
   if (details.length === 0) return <p className="mt-3 rounded-2xl bg-surface2 p-3 text-[14px]">{payerName} hasn't added payment details. Ask them how they'd like to be paid.</p>;
   return (
     <div className="mt-3 rounded-2xl bg-surface2 p-3">
       <p className="mb-1 flex items-center gap-1 text-[13px] font-semibold text-ink2">
         <Wallet size={15} aria-hidden /> How to pay {payerName}
       </p>
-      <ul className="space-y-1">
-        {details.map((d) => (
-          <li key={d.id} className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 text-[15px]">
-              <b>{d.method || 'Pay'}</b>
-              {d.preferred && <span className="ml-1 text-[12px] font-bold text-primary-text">★ Preferred</span>}: <span className="break-all select-all">{d.value}</span>
-              {d.accountName && <span className="text-ink2"> ({d.accountName})</span>}
-            </span>
-            <button type="button" onClick={() => onCopy(d.value, d.method || 'Payment')} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full" aria-label={`Copy ${d.method} details`}>
-              <Copy size={18} aria-hidden />
-            </button>
-          </li>
-        ))}
-      </ul>
+      <PayDetailList details={details} />
     </div>
   );
 }
 
-function ItemList({ bill, res, me, iPaid, showLeft, nameOf, flaggedBy, onFlag, onAssign }: { bill: Expense; res: ReturnType<typeof computeItemised>; me: string | null; iPaid: boolean; showLeft: boolean; nameOf: (id: string) => string; flaggedBy: (itemId: string) => string[]; onFlag: (itemId: string, on: boolean) => void; onAssign: (itemId: string) => void }) {
+function ItemList({ bill, res, me, iPaid, showLeft, nameOf, flaggedBy, onFlag, onAssign, onTick }: { bill: Expense; res: ReturnType<typeof computeItemised>; me: string | null; iPaid: boolean; showLeft: boolean; nameOf: (id: string) => string; flaggedBy: (itemId: string) => string[]; onFlag: (itemId: string, on: boolean) => void; onAssign: (itemId: string) => void; onTick: (itemId: string) => void }) {
   const cur = bill.currency;
   return (
     <ul className="card mx-4 divide-y divide-line overflow-hidden">
@@ -374,9 +376,15 @@ function ItemList({ bill, res, me, iPaid, showLeft, nameOf, flaggedBy, onFlag, o
         const isLeft = !isMine && item.mode !== 'bill' && (per?.unclaimed ?? 0) > 0 && showLeft;
         const soft = isMine ? 'text-white/85' : isLeft ? '' : 'text-ink2';
         return (
-          <li key={item.id} className={cx('p-3', isMine && 'bg-primary text-white', isLeft && 'bg-accent text-accent-ink')}>
-            <div className="relative flex items-start gap-3">
-              {me && item.mode !== 'bill' && <button type="button" onClick={() => onAssign(item.id)} className="absolute -inset-3" aria-label={`Who had ${item.name}?`} />}
+          <li key={item.id} className={cx('relative p-3', isMine && 'bg-primary text-white', isLeft && 'bg-accent text-accent-ink')}>
+            {/* anywhere on the item ticks it; the other buttons sit above this one */}
+            {me && item.mode !== 'bill' && <button type="button" onClick={() => onTick(item.id)} className="absolute inset-0" aria-label={`I had ${item.name}`} aria-pressed={isMine} />}
+            <div className="flex items-start gap-3">
+              {me && item.mode !== 'bill' && (
+                <span className={cx('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border-2', isMine ? 'border-white bg-white text-primary' : isLeft ? 'border-accent-ink' : 'border-ink2')} aria-hidden>
+                  {isMine && <Check size={22} strokeWidth={3.5} />}
+                </span>
+              )}
               <span className="min-w-0 flex-1">
                 {isMine && (
                   <span className="mb-0.5 flex items-center gap-1 text-[12px] font-bold tracking-wider uppercase">
@@ -390,17 +398,21 @@ function ItemList({ bill, res, me, iPaid, showLeft, nameOf, flaggedBy, onFlag, o
                 </span>
               </span>
               <span className="tabular font-semibold">{formatMoney(item.amount, cur)}</span>
-              {me && item.mode !== 'bill' && <Pencil size={16} className="mt-1 shrink-0" aria-hidden />}
+              {me && item.mode !== 'bill' && (
+                <button type="button" onClick={() => onAssign(item.id)} className="relative -mt-2 -mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full" aria-label={`Who had ${item.name}?`}>
+                  <Pencil size={16} aria-hidden />
+                </button>
+              )}
             </div>
             {(flags.length > 0 || !iPaid) && (
-              <div className="relative mt-1 flex flex-wrap items-center gap-x-3">
+              <div className="mt-1 flex flex-wrap items-center gap-x-3">
                 {flags.length > 0 && (
                   <span className="inline-flex items-center gap-1 text-[13px] font-semibold">
                     <AlertTriangle size={14} aria-hidden /> {flags.map(nameOf).join(', ')} {flags.length === 1 && flags[0] !== me ? 'says' : 'say'} this looks wrong
                   </span>
                 )}
                 {!iPaid && me && (
-                  <button type="button" aria-pressed={iFlagged} onClick={() => onFlag(item.id, !iFlagged)} className={cx('ml-auto inline-flex min-h-9 items-center rounded-full px-2 text-[13px] font-semibold underline', !isMine && !isLeft && 'text-primary-text')}>
+                  <button type="button" aria-pressed={iFlagged} onClick={() => onFlag(item.id, !iFlagged)} className={cx('relative ml-auto inline-flex min-h-9 items-center rounded-full px-2 text-[13px] font-semibold underline', !isMine && !isLeft && 'text-primary-text')}>
                     {iFlagged ? 'Undo “looks wrong”' : 'Looks wrong?'}
                   </button>
                 )}

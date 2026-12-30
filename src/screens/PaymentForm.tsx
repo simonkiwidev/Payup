@@ -1,9 +1,10 @@
-import { ArrowDown, Check, Copy, Loader2, Star, Wallet } from 'lucide-react';
+import { ArrowDown, Check, Loader2, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CurrencyPicker } from '../components/pickers';
 import { useToast } from '../components/toast';
 import { Avatar, Button, Field, Header, Screen, SkeletonList, inputCls } from '../components/ui';
+import { PayDetailList } from '../components/PayDetailList';
 import { newExpenseId, saveExpense, setExpenseDeleted } from '../data/api';
 import { useGroupData } from '../data/store';
 import { todayISO } from '../lib/dates';
@@ -127,25 +128,7 @@ function Form({ group, members, me, existing, initialCurrency, initialRate }: { 
             <p className="mb-1 flex items-center gap-1 text-[13px] font-semibold text-ink2">
               <Wallet size={15} aria-hidden /> How to pay {nameOf(to)}
             </p>
-            <ul className="space-y-1">
-              {details.map((d) => (
-                <li key={d.id} className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1">
-                    <b>{d.method || 'Pay'}</b>
-                            {d.preferred && (
-                              <span className="ml-1 inline-flex items-center gap-0.5 rounded-full bg-primary/15 px-2 align-middle text-[11px] font-bold text-primary-text">
-                                <Star size={11} aria-hidden fill="currentColor" /> Preferred
-                              </span>
-                            )}
-                    {d.currency && <span className="text-[13px] text-ink2"> ({d.currency})</span>}: <span className="break-all select-all">{d.value}</span>
-                            {d.accountName && <span className="text-ink2"> ({d.accountName})</span>}
-                  </span>
-                  <button type="button" aria-label={`Copy ${d.method} details`} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full" onClick={() => navigator.clipboard?.writeText(d.value).then(() => toast('Copied'))}>
-                    <Copy size={18} aria-hidden />
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <PayDetailList details={details} />
           </div>
         )}
         <div className="card space-y-3 p-4">

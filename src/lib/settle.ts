@@ -1,3 +1,4 @@
+import { payParts } from './payMethods';
 import { convertMinor, formatMoney } from './money';
 import type { PaymentDetail } from './types';
 
@@ -39,7 +40,8 @@ export function detailsFor(details: PaymentDetail[] | undefined, currency: strin
 
 export function formatDetail(d: PaymentDetail): string {
   const name = d.accountName?.trim() ? `, ${d.accountName.trim()}` : '';
-  return `${d.method.trim() || 'Pay'}: ${d.value.trim()}${name}${d.currency ? ` (${d.currency})` : ''}`;
+  const value = payParts(d)?.map((p) => `${p.label} ${p.value}`).join(', ') ?? d.value.trim();
+  return `${d.method.trim() || 'Pay'}: ${value}${name}${d.currency ? ` (${d.currency})` : ''}`;
 }
 
 export function reminderText(p: {

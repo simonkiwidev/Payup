@@ -362,7 +362,7 @@ export function saveMyPaymentDetails(details: PaymentDetail[], mine: { groupId: 
 }
 
 /** Save the items I ticked on an itemised bill (only my ticks change, so people can tick at the same time). */
-export function saveMyClaims(group: Group, members: Member[], e: Expense, me: string, claims: Record<string, number | null>, markDone: boolean) {
+export function saveMyClaims(group: Group, members: Member[], e: Expense, me: string, claims: Record<string, number | null>, markDone: boolean, log = true) {
   const patch: Record<string, unknown> = { updatedAt: Date.now(), updatedBy: me };
   for (const [itemId, v] of Object.entries(claims)) patch[`itemised.items.${itemId}.claims.${me}`] = v && v > 0 ? v : deleteField();
   if (markDone && e.itemised?.request) patch[`itemised.done.${me}`] = e.itemised.request.id;
@@ -370,7 +370,7 @@ export function saveMyClaims(group: Group, members: Member[], e: Expense, me: st
   if (group.kind === 'bill' && !e.itemised?.people.includes(me)) patch['itemised.people'] = arrayUnion(me);
   const b = writeBatch(db);
   b.update(doc(db, 'groups', group.id, 'expenses', e.id), patch);
-  logActivity(b, group.id, { type: 'expense_edited', memberId: me, expenseId: e.id, summary: `${nameOf(members, me)} ticked what they had on “${e.description}”` });
+  if (log) logActivity(b, group.id, { type: 'expense_edited', memberId: me, expenseId: e.id, summary: `${nameOf(members, me)} ticked what they had on “${e.description}”` });
   bg(b.commit(), 'save claims');
 }
 

@@ -106,7 +106,7 @@ function Claim({ groupId, expenseId }: { groupId: string; expenseId: string }) {
             // after a nudge, items nobody has ticked stand out
             const left = Boolean(it.nudgedAt) && !on && others.length === 0;
             return (
-              <li key={item.id} className={cx('card p-3', on && '!border-primary !bg-primary text-white', left && '!border-2 !border-accent')}>
+              <li key={item.id} className={cx('card relative p-3', on && '!border-primary !bg-primary text-white', left && '!border-2 !border-accent')}>
                 <button
                   type="button"
                   aria-pressed={on}
@@ -117,7 +117,7 @@ function Claim({ groupId, expenseId }: { groupId: string; expenseId: string }) {
                     else c[item.id] = item.mode === 'exact' ? '' : '1';
                     return c;
                   })}
-                  className="flex min-h-12 w-full items-center gap-3 text-left"
+                  className="flex min-h-12 w-full items-center gap-3 text-left after:absolute after:inset-0 after:content-['']"
                 >
                   <span className={cx('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border-2', on ? 'border-white bg-white text-primary' : 'border-ink2')} aria-hidden>
                     {on && <Check size={22} strokeWidth={3.5} />}
@@ -132,7 +132,7 @@ function Claim({ groupId, expenseId }: { groupId: string; expenseId: string }) {
                   <span className="tabular font-semibold">{formatMoney(item.amount, cur)}</span>
                 </button>
                 {on && item.mode === 'shares' && (
-                  <div className="mt-2 flex items-center gap-2 pl-11 text-[14px]">
+                  <div className="relative mt-2 flex items-center gap-2 pl-11 text-[14px]">
                     My shares:
                     <button type="button" aria-label="Fewer shares" className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-surface2 text-ink" onClick={() => setMine((s) => ({ ...s, [item.id]: String(Math.max(1, Number(s[item.id] || 1) - 1)) }))}>
                       <Minus size={16} aria-hidden />
@@ -144,13 +144,13 @@ function Claim({ groupId, expenseId }: { groupId: string; expenseId: string }) {
                   </div>
                 )}
                 {on && item.mode === 'percent' && (
-                  <label className="mt-2 flex items-center gap-2 pl-11 text-[14px]">
+                  <label className="relative mt-2 flex items-center gap-2 pl-11 text-[14px]">
                     My part:
                     <input className="w-20 rounded-xl bg-surface2 px-2 py-2 text-right font-semibold text-ink tabular outline-none" inputMode="decimal" aria-label={`My percent of ${item.name}`} placeholder="0" value={mine[item.id] ?? ''} onChange={(ev) => setMine((s) => ({ ...s, [item.id]: ev.target.value.replace(/[^\d.,]/g, '') }))} /> %
                   </label>
                 )}
                 {on && item.mode === 'exact' && (
-                  <label className="mt-2 flex items-center gap-2 pl-11 text-[14px]">
+                  <label className="relative mt-2 flex items-center gap-2 pl-11 text-[14px]">
                     My part: {currencySymbol(cur).trim()}
                     <input className="w-24 rounded-xl bg-surface2 text-ink px-2 py-2 text-right font-semibold tabular outline-none" inputMode="decimal" aria-label={`My part of ${item.name}`} placeholder="0.00" value={mine[item.id] ?? ''} onChange={(ev) => setMine((s) => ({ ...s, [item.id]: ev.target.value.replace(/[^\d.,]/g, '') }))} />
                   </label>

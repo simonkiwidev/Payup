@@ -1,9 +1,10 @@
-import { ArrowRight, Bell, ChevronDown, Copy, HandCoins, Link2, Loader2, Star, Wallet } from 'lucide-react';
+import { ArrowRight, Bell, ChevronDown, HandCoins, Link2, Loader2, Wallet } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { CurrencyPicker } from '../components/pickers';
 import { useToast } from '../components/toast';
 import { Avatar, Button, EmptyState, Header, Modal, Screen, SkeletonList, cx } from '../components/ui';
+import { PayDetailList } from '../components/PayDetailList';
 import { updateGroup } from '../data/api';
 import { useSummary } from '../data/derive';
 import { useGroupData } from '../data/store';
@@ -63,14 +64,6 @@ function SettleUpInner({ groupId }: { groupId: string }) {
     const r = await shareText(msg, 'PayUp reminder');
     if (r === 'copied') toast('Reminder copied – paste it in WhatsApp or any chat');
     else if (r === 'failed') toast("Couldn't share the reminder", undefined, 'error');
-  };
-  const copy = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast('Copied');
-    } catch {
-      toast("Couldn't copy", undefined, 'error');
-    }
   };
 
   const isMine = (t: { from: string; to: string }) => t.from === myAccount || t.to === myAccount || t.from === me || t.to === me;
@@ -153,25 +146,7 @@ function SettleUpInner({ groupId }: { groupId: string }) {
                     <p className="mb-1 flex items-center gap-1 text-[13px] font-semibold text-ink2">
                       <Wallet size={15} aria-hidden /> {t.to === me ? 'Your payment details' : `How to pay ${nm(t.to)}`}
                     </p>
-                    <ul className="space-y-1">
-                      {details.map((d, i) => (
-                        <li key={d.id} className={cx('flex items-center gap-2', i > 0 && !d.preferred && 'text-ink2')}>
-                          <span className="min-w-0 flex-1 text-[15px]">
-                            <b>{d.method || 'Pay'}</b>
-                            {d.preferred && (
-                              <span className="ml-1 inline-flex items-center gap-0.5 rounded-full bg-primary/15 px-2 align-middle text-[11px] font-bold text-primary-text">
-                                <Star size={11} aria-hidden fill="currentColor" /> Preferred
-                              </span>
-                            )}
-                            {d.currency && <span className="text-[13px]"> ({d.currency})</span>}: <span className="break-all select-all">{d.value}</span>
-                            {d.accountName && <span className="text-ink2"> ({d.accountName})</span>}
-                          </span>
-                          <button type="button" onClick={() => copy(d.value)} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full" aria-label={`Copy ${d.method} details`}>
-                            <Copy size={18} aria-hidden />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
+                    <PayDetailList details={details} />
                   </div>
                 )}
                 <div className="mt-3 flex gap-2">

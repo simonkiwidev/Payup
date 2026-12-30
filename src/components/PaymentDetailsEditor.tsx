@@ -2,7 +2,7 @@ import { Plus, Star, Trash2 } from 'lucide-react';
 import { Dropdown } from './Dropdown';
 import { useState } from 'react';
 import { randomId } from '../lib/id';
-import { methodFor, PAY_METHODS } from '../lib/payMethods';
+import { boxValues, formatPart, joinParts, methodFor, PAY_METHODS, type PayPart } from '../lib/payMethods';
 import type { PaymentDetail } from '../lib/types';
 import { CurrencyPicker } from './pickers';
 import { IconButton, cx, inputCls } from './ui';
@@ -29,8 +29,10 @@ export function PaymentDetailsEditor({ value, onChange }: { value: PaymentDetail
                 value={m.id}
                 options={options}
                 onChange={(id) => {
+                  if (id === m.id) return;
                   const nm = byId(id);
-                  update(d.id, { method: nm.label, currency: nm.currency ?? d.currency ?? '' });
+                  // a sort code means nothing to another kind of account
+                  update(d.id, { method: nm.label, currency: nm.currency ?? d.currency ?? '', ...(m.parts || nm.parts ? { value: '' } : {}) });
                 }}
               />
               <button
@@ -48,10 +50,14 @@ export function PaymentDetailsEditor({ value, onChange }: { value: PaymentDetail
             {isOther && (
               <input className={inputCls} aria-label="Payment method name" placeholder="Name of the method, e.g. Cash" value={d.method === 'Other' ? '' : d.method} maxLength={30} onChange={(e) => update(d.id, { method: e.target.value || 'Other' })} />
             )}
-            <label className="block">
-              <span className="mb-1 block text-[13px] font-semibold text-ink2">{m.field}</span>
-              <input className={inputCls} aria-label={`${d.method} ${m.field}`} placeholder={m.placeholder} value={d.value} maxLength={120} onChange={(e) => update(d.id, { value: e.target.value })} />
-            </label>
+            {m.parts ? (
+              <Parts parts={m.parts} method={d.method} value={d.value} onChange={(v) => update(d.id, { value: v })} />
+            ) : (
+              <label className="block">
+                <span className="mb-1 block text-[13px] font-semibold text-ink2">{m.field}</span>
+                <input className={inputCls} aria-label={`${d.method} ${m.field}`} placeholder={m.placeholder} value={d.value} maxLength={120} onChange={(e) => update(d.id, { value: e.target.value })} />
+              </label>
+            )}
             {(m.accountName || d.accountName) && (
               <label className="block">
                 <span className="mb-1 block text-[13px] font-semibold text-ink2">Account name (optional)</span>
@@ -89,6 +95,29 @@ export function PaymentDetailsEditor({ value, onChange }: { value: PaymentDetail
         }
       />
       <CurrencyPicker open={Boolean(picking)} value={value.find((d) => d.id === picking)?.currency ?? ''} onClose={() => setPicking(null)} onPick={(c) => picking && update(picking, { currency: c })} />
+    </div>
+  );
+}
+
+/** Sort code, account number and so on, each in its own box. The dashes put themselves in. */
+function Parts({ parts, method, value, onChange }: { parts: PayPart[]; method: string; value: string; onChange: (v: string) => void }) {
+  const values = boxValues(parts, value);
+  return (
+    <div className="flex flex-wrap gap-2">
+      {parts.map((p, i) => (
+        <label key={p.label} className={cx('block min-w-0 grow', p.full ? 'basis-full' : 'basis-[40%]')}>
+          <span className="mb-1 block text-[13px] font-semibold text-ink2">{p.label}</span>
+          <input
+            className={inputCls}
+            inputMode={p.digits || p.groups ? 'numeric' : 'text'}
+            autoComplete="off"
+            aria-label={`${method} ${p.label}`}
+            placeholder={p.example}
+            value={values[i]}
+            onChange={(e) => onChange(joinParts(values.map((v, k) => (k === i ? formatPart(p, e.target.value) : v))))}
+          />
+        </label>
+      ))}
     </div>
   );
 }
