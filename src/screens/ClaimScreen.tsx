@@ -1,5 +1,5 @@
 import { Check, Minus, Plus } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useToast } from '../components/toast';
 import { Avatar, Button, Header, Screen, SkeletonList, cx } from '../components/ui';
@@ -31,6 +31,13 @@ function Claim({ groupId, expenseId }: { groupId: string; expenseId: string }) {
   const myId = me!;
   const cur = e.currency;
   const items = itemList(it);
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(`payup.sawTicks.${expenseId}`, '1');
+    } catch {
+      /* private mode */
+    }
+  }, [expenseId]);
 
   // my ticks, as edited here: item id → value string ('1' / shares / money)
   const [mine, setMine] = useState<Record<string, string>>(() =>
@@ -76,7 +83,7 @@ function Claim({ groupId, expenseId }: { groupId: string; expenseId: string }) {
 
   return (
     <Screen className="anim-sheet">
-      <Header back title="What did you have?" subtitle={`${e.description} · ${g.name}`} />
+      <Header back={g.kind === 'bill' ? `/b/${g.id}` : true} title="What did you have?" subtitle={`${e.description} · ${g.name}`} />
       <div className="space-y-3 px-4 pb-32">
         <p className="text-[15px] text-ink2">
           {by === 'You' ? 'Tick' : `${by} added this bill. Tick`} the items you had. If you shared something, tick it too and it'll be split with the others who ticked it.
@@ -96,8 +103,10 @@ function Claim({ groupId, expenseId }: { groupId: string; expenseId: string }) {
                 </li>
               );
             }
+            // after a nudge, items nobody has ticked stand out
+            const left = Boolean(it.nudgedAt) && !on && others.length === 0;
             return (
-              <li key={item.id} className={cx('card p-3', on && 'ring-2 ring-primary')}>
+              <li key={item.id} className={cx('card p-3', on && '!border-primary !bg-primary text-white', left && '!border-2 !border-accent')}>
                 <button
                   type="button"
                   aria-pressed={on}
@@ -109,12 +118,13 @@ function Claim({ groupId, expenseId }: { groupId: string; expenseId: string }) {
                   })}
                   className="flex min-h-12 w-full items-center gap-3 text-left"
                 >
-                  <span className={cx('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border-2', on ? 'border-primary bg-primary text-white' : 'border-line')} aria-hidden>
-                    {on && <Check size={18} />}
+                  <span className={cx('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border-2', on ? 'border-white bg-white text-primary' : 'border-ink2')} aria-hidden>
+                    {on && <Check size={22} strokeWidth={3.5} />}
                   </span>
                   <span className="min-w-0 flex-1">
+                    {left && <span className="mb-1 inline-block rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold tracking-wider text-accent-ink uppercase">Not claimed</span>}
                     <span className="block font-semibold">{item.name}</span>
-                    <span className="block text-[13px] text-ink2">
+                    <span className={cx('block text-[13px]', on ? 'text-white/85' : 'text-ink2')}>
                       {others.length ? `Also ticked by ${others.map(nameOf).join(', ')}` : 'Nobody else has ticked this'}
                     </span>
                   </span>
@@ -123,11 +133,11 @@ function Claim({ groupId, expenseId }: { groupId: string; expenseId: string }) {
                 {on && item.mode === 'shares' && (
                   <div className="mt-2 flex items-center gap-2 pl-11 text-[14px]">
                     My shares:
-                    <button type="button" aria-label="Fewer shares" className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-surface2" onClick={() => setMine((s) => ({ ...s, [item.id]: String(Math.max(1, Number(s[item.id] || 1) - 1)) }))}>
+                    <button type="button" aria-label="Fewer shares" className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-surface2 text-ink" onClick={() => setMine((s) => ({ ...s, [item.id]: String(Math.max(1, Number(s[item.id] || 1) - 1)) }))}>
                       <Minus size={16} aria-hidden />
                     </button>
                     <span className="w-6 text-center font-bold tabular">{mine[item.id] || 1}</span>
-                    <button type="button" aria-label="More shares" className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-surface2" onClick={() => setMine((s) => ({ ...s, [item.id]: String(Number(s[item.id] || 1) + 1) }))}>
+                    <button type="button" aria-label="More shares" className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-surface2 text-ink" onClick={() => setMine((s) => ({ ...s, [item.id]: String(Number(s[item.id] || 1) + 1) }))}>
                       <Plus size={16} aria-hidden />
                     </button>
                   </div>
@@ -135,7 +145,7 @@ function Claim({ groupId, expenseId }: { groupId: string; expenseId: string }) {
                 {on && item.mode === 'exact' && (
                   <label className="mt-2 flex items-center gap-2 pl-11 text-[14px]">
                     My part: {currencySymbol(cur).trim()}
-                    <input className="w-24 rounded-xl bg-surface2 px-2 py-2 text-right font-semibold tabular outline-none" inputMode="decimal" aria-label={`My part of ${item.name}`} placeholder="0.00" value={mine[item.id] ?? ''} onChange={(ev) => setMine((s) => ({ ...s, [item.id]: ev.target.value.replace(/[^\d.,]/g, '') }))} />
+                    <input className="w-24 rounded-xl bg-surface2 text-ink px-2 py-2 text-right font-semibold tabular outline-none" inputMode="decimal" aria-label={`My part of ${item.name}`} placeholder="0.00" value={mine[item.id] ?? ''} onChange={(ev) => setMine((s) => ({ ...s, [item.id]: ev.target.value.replace(/[^\d.,]/g, '') }))} />
                   </label>
                 )}
               </li>

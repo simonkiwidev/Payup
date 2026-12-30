@@ -271,13 +271,28 @@ await pq.getByLabel("What's your name?").waitFor({ timeout: 20000 });
 await shot(pq, '16-split-join');
 await pq.getByLabel("What's your name?").fill('Kal');
 await pq.getByRole('button', { name: 'Continue' }).click();
-await pq.getByRole('link', { name: 'Tick what you had' }).click();
+// a guest lands straight on the tick list
 await pq.getByRole('button', { name: /Chicken rice/ }).click();
 await pq.getByRole('button', { name: /Teh/ }).click();
 await pq.getByRole('button', { name: 'Done' }).click();
 // Kal had 11 of the 23 dollars of food, so 11/23 of the S$2.30 service: S$1.10
 await pq.getByRole('button', { name: "I've paid S$12.10" }).waitFor();
 await shot(pq, '17-split-friend');
+await pq.getByRole('link', { name: 'Edit what I had' }).waitFor();
+// the payer nudges about what's left, and it then stands out for the guest too
+await pq.getByRole('link', { name: 'Edit what I had' }).click();
+await pq.getByRole('button', { name: /Teh/ }).click();
+await pq.getByRole('button', { name: 'Done' }).click();
+await pa.getByText('1 item still not claimed').waitFor();
+await pa.getByRole('button', { name: 'Nudge everyone' }).click();
+await pa.getByRole('button', { name: 'Nudge again' }).waitFor();
+await shot(pa, '18a-nudge-payer');
+await pq.getByRole('link', { name: /1 item still not claimed/ }).waitFor({ timeout: 20000 });
+await shot(pq, '18b-nudge-guest');
+await pq.getByRole('link', { name: /1 item still not claimed/ }).click();
+await pq.getByRole('button', { name: /Teh/ }).click();
+await shot(pq, '18c-ticks');
+await pq.getByRole('button', { name: 'Done' }).click();
 await pq.getByRole('button', { name: "I've paid S$12.10" }).click();
 await pq.getByText("You've paid Simon").waitFor();
 await pa.getByText(/All done/).waitFor({ timeout: 20000 });
@@ -290,6 +305,8 @@ await bctx.close();
 await pa.goto(tripUrl);
 
 step('offline add, then sync');
+await pa.getByRole('link', { name: 'Add expense' }).waitFor();
+await pa.waitForTimeout(4000); // the other screens have been fetched by now
 await A.ctx.setOffline(true);
 await pa.evaluate(() => window.dispatchEvent(new Event('offline')));
 await pa.getByText('Offline – changes will sync').waitFor();

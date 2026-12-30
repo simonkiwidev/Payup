@@ -376,6 +376,14 @@ export function flagItem(group: Group, members: Member[], e: Expense, itemId: st
   bg(b.commit(), 'flag item');
 }
 
+/** The payer reminds everyone that items are still unclaimed; they then stand out for everyone. */
+export function nudgeBill(group: Group, members: Member[], e: Expense, me: string) {
+  const b = writeBatch(db);
+  b.update(doc(db, 'groups', group.id, 'expenses', e.id), { 'itemised.nudgedAt': Date.now() });
+  logActivity(b, group.id, { type: 'expense_edited', memberId: me, expenseId: e.id, summary: `${nameOf(members, me)} sent a nudge about unclaimed items on “${e.description}”` });
+  bg(b.commit(), 'nudge');
+}
+
 /** "I've paid": a payment from → to, counted straight away (it can be undone). */
 export function recordBillPayment(group: Group, members: Member[], from: string, to: string, amount: number, actor: string | null): Expense {
   const now = Date.now();

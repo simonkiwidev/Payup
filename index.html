@@ -32,7 +32,19 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- shown the moment the page arrives, until the app has downloaded and drawn itself -->
+    <div id="root">
+      <div style="display: flex; min-height: 80vh; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; font: 600 17px/1.4 system-ui, sans-serif; color: #6b7a6c">
+        <img src="/pwa-192.png" alt="" width="72" height="72" style="border-radius: 18px" />
+        <div id="boot-what">Opening PayUp…</div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var q = new URLSearchParams(location.search);
+        if (q.get('bill') === '1' && q.get('t')) document.getElementById('boot-what').textContent = 'Opening ' + q.get('t') + '…';
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

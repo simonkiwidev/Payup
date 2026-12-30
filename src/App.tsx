@@ -1,34 +1,53 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { OfflineBanner } from './components/OfflineBanner';
 import { TabBar } from './components/TabBar';
+import { SkeletonList } from './components/ui';
 import { ToastProvider } from './components/toast';
 import { processRecurring } from './data/api';
 import { myMemberId, StoreProvider, useStore } from './data/store';
 import { firebaseConfigured } from './lib/firebase';
 import { applyTheme } from './lib/prefs';
 import { usePrefs } from './lib/usePrefs';
-import ActivityScreen from './screens/ActivityScreen';
-import BalancesScreen from './screens/BalancesScreen';
-import ExpenseDetail from './screens/ExpenseDetail';
-import ExpenseForm from './screens/ExpenseForm';
-import GroupScreen from './screens/GroupScreen';
-import GroupSettings from './screens/GroupSettings';
 import GroupsHome from './screens/GroupsHome';
 import JoinScreen from './screens/JoinScreen';
-import BillForm from './screens/BillForm';
 import ClaimScreen from './screens/ClaimScreen';
 import { ClaimPrompt } from './components/ClaimPrompt';
 import SplitStart from './screens/SplitStart';
 import QuickBillScreen from './screens/QuickBillScreen';
-import NewGroup from './screens/NewGroup';
 import NotFound from './screens/NotFound';
-import PaymentForm from './screens/PaymentForm';
-import SettingsScreen from './screens/SettingsScreen';
-import SettleUp from './screens/SettleUp';
 import SetupNeeded from './screens/SetupNeeded';
-import TotalsScreen from './screens/TotalsScreen';
 import Welcome from './screens/Welcome';
+
+// Screens someone opening a shared link doesn't need are downloaded just after the first
+// one is up, so the first open is quicker and they're still there if the phone goes offline.
+const screens = {
+  ActivityScreen: () => import('./screens/ActivityScreen'),
+  BalancesScreen: () => import('./screens/BalancesScreen'),
+  ExpenseDetail: () => import('./screens/ExpenseDetail'),
+  ExpenseForm: () => import('./screens/ExpenseForm'),
+  GroupScreen: () => import('./screens/GroupScreen'),
+  GroupSettings: () => import('./screens/GroupSettings'),
+  BillForm: () => import('./screens/BillForm'),
+  NewGroup: () => import('./screens/NewGroup'),
+  PaymentForm: () => import('./screens/PaymentForm'),
+  SettingsScreen: () => import('./screens/SettingsScreen'),
+  SettleUp: () => import('./screens/SettleUp'),
+  TotalsScreen: () => import('./screens/TotalsScreen'),
+};
+const ActivityScreen = lazy(screens.ActivityScreen);
+const BalancesScreen = lazy(screens.BalancesScreen);
+const ExpenseDetail = lazy(screens.ExpenseDetail);
+const ExpenseForm = lazy(screens.ExpenseForm);
+const GroupScreen = lazy(screens.GroupScreen);
+const GroupSettings = lazy(screens.GroupSettings);
+const BillForm = lazy(screens.BillForm);
+const NewGroup = lazy(screens.NewGroup);
+const PaymentForm = lazy(screens.PaymentForm);
+const SettingsScreen = lazy(screens.SettingsScreen);
+const SettleUp = lazy(screens.SettleUp);
+const TotalsScreen = lazy(screens.TotalsScreen);
+const fetchScreens = () => Object.values(screens).forEach((load) => void load().catch(() => {}));
 
 export default function App() {
   if (!firebaseConfigured) return <SetupNeeded />;
@@ -72,6 +91,10 @@ function Shell() {
   }, [store.groups, store.loadedGroups, store.expenses, store.members, store.uid]);
 
   const unread = useUnreadCount();
+  useEffect(() => {
+    const t = setTimeout(fetchScreens, 2500);
+    return () => clearTimeout(t);
+  }, []);
 
   // a group link goes straight to "Which one are you?"; the name comes from who they pick
   if (!name && !loc.pathname.startsWith('/join/')) return <Welcome onDone={() => force((n) => n + 1)} />;
@@ -82,6 +105,7 @@ function Shell() {
     <>
       <OfflineBanner />
       <main>
+        <Suspense fallback={<SkeletonList />}>
         <Routes>
           <Route path="/" element={<GroupsHome />} />
           <Route path="/activity" element={<ActivityScreen />} />
@@ -105,6 +129,7 @@ function Shell() {
           <Route path="/g/:groupId/totals" element={<TotalsScreen />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </Suspense>
       </main>
       {tabRoot && <TabBar unread={loc.pathname === '/activity' ? 0 : unread} />}
       <ClaimPrompt />

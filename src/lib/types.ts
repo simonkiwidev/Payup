@@ -167,6 +167,8 @@ export interface Itemised {
   request: ClaimRequest | null;
   /** itemId → memberId → when they said the item looks wrong (only the payer edits items) */
   flags?: Record<string, Record<string, number>>;
+  /** when the payer last nudged about unclaimed items; they're then highlighted for everyone */
+  nudgedAt?: number;
   /** memberId → the request id they marked Done */
   done: Record<string, string>;
 }
