@@ -17,7 +17,7 @@ import { randomId } from '../lib/id';
 import { computeItemised, ITEM_MODES, itemList, normaliseItemised } from '../lib/itemised';
 import { convertMinor, currencySymbol, formatMoney, formatRate, parseMoney, toDecimalString } from '../lib/money';
 import { compressImage } from '../lib/receipt';
-import { reliableItems } from '../lib/receiptParse';
+import { reliableItems, splitQuantities } from '../lib/receiptParse';
 import type { BillItem, Expense, ItemMode, Itemised, Member } from '../lib/types';
 import NotFound from './NotFound';
 
@@ -147,7 +147,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
     if (cur !== currency) setCurrency(cur);
     if (guess.date) setDate(guess.date);
     if (guess.merchant && !description.trim()) setDescription(guess.merchant);
-    const found = items ?? reliableItems(text);
+    const found = splitQuantities(items ?? reliableItems(text));
     const toAdd = found.map((f) => ({ id: randomId(8), name: f.name, amount: f.amount, mode: f.mode as ItemMode, claims: {} }));
     const old = new Set(scanned.current);
     scanned.current = toAdd.map((r) => r.id);

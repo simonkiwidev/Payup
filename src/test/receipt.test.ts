@@ -145,3 +145,17 @@ oll Tena ing 47.60 9`;
     expect(parseItems('1x Egg Prata 2.00 2.00\n2 Orreo Milkshake 5.00 10.00\nTOTAL 12.00').map((i) => i.name)).toEqual(['1x Egg Prata', '2x Orreo Milkshake']);
   });
 });
+
+describe('one line per thing', () => {
+  it('splits quantities, keeps the sum, and leaves charges and 7 Up alone', async () => {
+    const { splitQuantities } = await import('../lib/receiptParse');
+    const out = splitQuantities([
+      { name: '2x Orreo Milkshake', amount: '10.00', mode: 'equal' },
+      { name: '3 Beer', amount: '10.00', mode: 'equal' },
+      { name: '1x Egg Prata', amount: '2.00', mode: 'equal' },
+      { name: '7 Up', amount: '2.00', mode: 'equal' },
+      { name: 'Service 10%', amount: '2.40', mode: 'bill' },
+    ]);
+    expect(out.map((i) => `${i.name} ${i.amount}`)).toEqual(['Orreo Milkshake 5.00', 'Orreo Milkshake 5.00', 'Beer 3.34', 'Beer 3.33', 'Beer 3.33', 'Egg Prata 2.00', '7 Up 2.00', 'Service 10% 2.40']);
+  });
+});

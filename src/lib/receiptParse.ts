@@ -332,3 +332,21 @@ export function reliableItems(text: string): ReceiptItem[] {
   const plausible = items.filter((i) => /\p{L}{3}/u.test(i.name) && /[.,]\d{2}$/.test(i.amount));
   return plausible.length >= items.length * 0.75 ? plausible : [];
 }
+
+/**
+ * "2x Milkshake 10.00" becomes two "Milkshake" lines of 5.00, so different people can tick one
+ * each. Any odd cent goes on the first lines, so the lines still add up exactly.
+ */
+export function splitQuantities(items: ReceiptItem[]): ReceiptItem[] {
+  return items.flatMap((item) => {
+    const m = /^(\d{1,2})(\s?[x×])?\s+(?=\p{L})/iu.exec(item.name);
+    const qty = m ? Number(m[1]) : 0;
+    const name = m ? item.name.slice(m[0].length) : '';
+    // "7 Up" is a drink, not seven of something
+    if (item.mode !== 'equal' || qty < 1 || qty > 20 || (!m![2] && /^7\s?-?up\b/i.test(item.name))) return [item];
+    const places = item.amount.split('.')[1]?.length ?? 0;
+    const units = Math.round(Number(item.amount) * 10 ** places);
+    if (units < qty) return [item];
+    return Array.from({ length: qty }, (_, i) => ({ ...item, name, amount: ((Math.floor(units / qty) + (i < units % qty ? 1 : 0)) / 10 ** places).toFixed(places) }));
+  });
+}
