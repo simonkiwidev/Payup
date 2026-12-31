@@ -436,7 +436,7 @@ await pa.getByRole('option', { name: /^Bank account/ }).first().click();
 await pa.getByLabel('Bank account Bank', { exact: true }).pressSequentially('Standard Chartered');
 await pa.getByLabel('Bank account Account number').pressSequentially('123-456');
 await pa.getByRole('button', { name: 'Save payment details' }).click();
-await pa.getByText(/Saved to/).waitFor();
+await pa.getByText('Payment details saved').waitFor();
 await pa.goto(BASE + '/new-group');
 await pa.getByLabel('Group name').fill('Bangkok');
 await pa.getByLabel('Member 2 name').fill('Alex');

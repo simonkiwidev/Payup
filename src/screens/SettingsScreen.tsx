@@ -121,7 +121,7 @@ export default function SettingsScreen() {
           onClick={() => {
             saveMyPaymentDetails(payDetails, myMembers);
             setPayDetails(prefs.getPaymentDetails());
-            toast(myMembers.length ? `Saved to ${myMembers.length} group${myMembers.length === 1 ? '' : 's'}` : 'Saved');
+            toast('Payment details saved');
           }}
         >
           Save payment details
