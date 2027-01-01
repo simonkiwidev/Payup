@@ -353,6 +353,16 @@ export function reliableItems(text: string): ReceiptItem[] {
   return plausible.length >= items.length * 0.75 ? plausible : [];
 }
 
+/** Australian and many other receipts print the GST that's already in the prices: adding it again would overcharge. */
+export function dropIncludedTax(items: ReceiptItem[], total?: string): ReceiptItem[] {
+  const isTax = (i: ReceiptItem) => i.mode === 'bill' && /\b(gst|vat|tax)\b|ภาษี/i.test(i.name) && !/service|svc|tip|disc/i.test(i.name);
+  const cents = (list: ReceiptItem[]) => list.reduce((a, i) => a + Math.round(Number(i.amount) * 100), 0);
+  const others = items.filter((i) => !isTax(i));
+  // the lines already make the total without it, so it's only there to say how much of it was tax
+  const inside = Boolean(total) && cents(others) === Math.round(Number(total) * 100);
+  return items.filter((i) => !isTax(i) || !(inside || /\b(component|incl?|inclu(ded|des|sive))\b/i.test(i.name)));
+}
+
 /**
  * "2x Milkshake 10.00" becomes two "Milkshake" lines of 5.00, so different people can tick one
  * each. Any odd cent goes on the first lines, so the lines still add up exactly.

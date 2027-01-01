@@ -20,7 +20,7 @@ import { randomId } from '../lib/id';
 import { claimsFor, computeItemised, ITEM_MODES, itemList, normaliseItemised, percentTotal, splitItem } from '../lib/itemised';
 import { convertMinor, currencySymbol, formatMoney, formatRate, parseMoney, toDecimalString } from '../lib/money';
 import { compressImage } from '../lib/receipt';
-import { reliableItems, splitQuantities } from '../lib/receiptParse';
+import { dropIncludedTax, reliableItems, splitQuantities } from '../lib/receiptParse';
 import type { BillItem, Expense, ItemMode, Itemised, Member } from '../lib/types';
 import NotFound from './NotFound';
 
@@ -202,7 +202,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
   const scanned = useRef<string[]>([]);
   const filled = useRef<{ ownCurrency: string; currency?: string; description?: string }>({ ownCurrency: currency });
   const onScan = async ({ guess, text, file, items }: ScanResult) => {
-    const found = splitQuantities(items ?? reliableItems(text));
+    const found = splitQuantities(dropIncludedTax(items ?? reliableItems(text), guess.total));
     // if the items were unreadable, the rest of that reading is junk too
     const ok = found.length > 0;
     // a second reading replaces what the first one filled in, but not what was typed

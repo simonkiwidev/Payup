@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findCurrency, findDate, normaliseAmount, parseReceipt } from '../lib/receiptParse';
+import { findCurrency, findDate, normaliseAmount, parseReceipt, dropIncludedTax, reliableItems } from '../lib/receiptParse';
 
 const today = new Date(2026, 11, 26);
 
@@ -157,5 +157,26 @@ describe('one line per thing', () => {
       { name: 'Service 10%', amount: '2.40', mode: 'bill' },
     ]);
     expect(out.map((i) => `${i.name} ${i.amount}`)).toEqual(['Orreo Milkshake 5.00', 'Orreo Milkshake 5.00', 'Beer 3.34', 'Beer 3.33', 'Beer 3.33', 'Egg Prata 2.00', '7 Up 2.00', 'Service 10% 2.40']);
+  });
+});
+
+describe('tax that is already in the prices', () => {
+  const mill = 'The Mill\nTAX INVOICE\n1 Bruschetta of the Day (Serve) $15.00\n1 Lamb Ragu (Serve) $28.00\n1 Lemon Lime Bitters (Glass) $8.00\n1 Cosmopolitan (Serve) $26.00\nGST Component: $7.00\nTotal (inc GST): $77.00\n01-01-2027 9:02 PM';
+  const names = (l: { name: string }[]) => l.map((i) => i.name);
+  const line = (name: string, amount: string, mode: 'equal' | 'bill' = 'bill') => ({ name, amount, mode });
+
+  it('is not added again', () => {
+    const found = dropIncludedTax(reliableItems(mill), parseReceipt(mill).total);
+    expect(found).toHaveLength(4);
+    expect(found.reduce((a, i) => a + Number(i.amount), 0)).toBe(77);
+    // said in the name, even if a line was misread so the sum doesn't match
+    expect(names(dropIncludedTax([line('Ragu', '27.00', 'equal'), line('Hi GST Component', '7.00')], '77.00'))).toEqual(['Ragu']);
+    // not said, but the total is already made without it
+    expect(names(dropIncludedTax([line('Ragu', '28.00', 'equal'), line('GST', '2.55')], '28.00'))).toEqual(['Ragu']);
+  });
+  it('is kept when it is charged on top', () => {
+    const items = [line('Pizza', '100.00', 'equal'), line('Service 10%', '10.00'), line('GST 9%', '9.90')];
+    expect(dropIncludedTax(items, '119.90')).toEqual(items);
+    expect(dropIncludedTax(items)).toEqual(items);
   });
 });
