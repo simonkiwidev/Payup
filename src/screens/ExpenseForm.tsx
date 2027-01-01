@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { CategoryPicker, CurrencyPicker } from '../components/pickers';
 import { useToast } from '../components/toast';
+import { CurrencyButton } from '../components/CurrencyButton';
 import { ReceiptScanner, type ScanResult } from '../components/ReceiptScanner';
 import { Avatar, Button, CategoryIcon, Header, Modal, Screen, SkeletonList, cx, inputCls } from '../components/ui';
 import { loadReceipt, newExpenseId, saveExpense, setExpenseDeleted } from '../data/api';
@@ -48,6 +49,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
 
   const [description, setDescription] = useState(existing?.description ?? '');
   const [currency, setCurrency] = useState(existing?.currency ?? g.currency);
+  const [curChanged, setCurChanged] = useState<{ from: string } | null>(null);
   const lastCurrency = existing ? null : prefs.getLastCurrency(g.id);
   const [amountStr, setAmountStr] = useState(existing ? toDecimalString(existing.amount, existing.currency) : '');
   const [rateStr, setRateStr] = useState(existing && existing.currency !== g.currency ? String(existing.fxRate) : '');
@@ -228,6 +230,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
     const cur = guess.currency && allCurrencies().includes(guess.currency) ? guess.currency : currency;
     if (cur !== currency) {
       setCurrency(cur);
+      setCurChanged({ from: currency });
       found.push(cur);
     }
     const minor = guess.total ? parseMoney(guess.total, cur) : null;
@@ -339,9 +342,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
             />
           </div>
           <div className="flex items-center gap-3">
-            <button type="button" onClick={() => setShowCur(true)} className="flex h-[52px] min-w-[52px] items-center justify-center rounded-[14px] bg-surface2 px-2 text-[15px] font-bold" aria-label={`Currency ${currency}. Change`}>
-              {currency}
-            </button>
+            <CurrencyButton currency={currency} changed={curChanged} onClick={() => setShowCur(true)} className="flex h-[52px] min-w-[52px] shrink-0 items-center justify-center rounded-[14px] bg-surface2 px-2 text-[15px] font-bold whitespace-nowrap" />
             <div className="flex min-w-0 flex-1 items-baseline border-b-2 border-line focus-within:border-primary">
               <span className="text-[22px] font-semibold text-ink2" aria-hidden>
                 {currencySymbol(currency).trim()}

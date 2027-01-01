@@ -587,7 +587,7 @@ const pAi = await ctxAi.newPage();
 let sent;
 await pAi.route('**/api/read-receipt', (route) => {
   sent = route.request().headers().authorization;
-  route.fulfill({ json: { merchant: 'Osteria', total: 36, items: [{ qty: 2, name: 'Porchetta', amount: 24, kind: 'item' }, { qty: 1, name: 'Peroni', amount: 12, kind: 'item' }] } });
+  route.fulfill({ json: { merchant: 'Osteria', currency_text: '$', place_text: 'ABN: 87 715 951 866\nMelbourne, 3000', total: 36, items: [{ qty: 2, name: 'Porchetta', amount: 24, kind: 'item' }, { qty: 1, name: 'Peroni', amount: 12, kind: 'item' }] } });
 });
 await pAi.goto(BASE + '/');
 await pAi.getByLabel('Your name').fill('Ana');
@@ -597,7 +597,17 @@ await pAi.getByRole('link', { name: /Split a bill/ }).click();
 assert.equal(await pAi.getByRole('button', { name: /Try AI reading/ }).count(), 0);
 await pAi.getByLabel('Upload a receipt photo').setInputFiles(new URL('./fixtures/receipt-photo.jpg', import.meta.url).pathname);
 await pAi.getByText(/Read 9 lines/).waitFor({ timeout: 90000 });
-await pAi.getByRole('button', { name: /Try AI reading/ }).click();
+await pAi.getByRole('button', { name: /Try AI reading/ }).scrollIntoViewIfNeeded();
+await pAi.evaluate(() => window.scrollTo(0, document.body.scrollHeight / 2));
+await pAi.waitForTimeout(600);
+await pAi.getByRole('button', { name: /Try AI reading/ }).evaluate((el) => el.click());
+// the receipt is Australian: the currency button scrolls into view and shows the change
+const curBtn = pAi.getByRole('button', { name: 'Currency AUD. Change' });
+await curBtn.getByText('→ AUD').waitFor();
+const at = await curBtn.boundingBox();
+assert.ok(at.y > 60 && at.y < 800, `currency button is off screen at ${at.y}`);
+await shot(pAi, '15f-currency');
+await curBtn.getByText('AUD', { exact: true }).waitFor({ state: 'attached' });
 await pAi.getByText(/Read 3 lines/).waitFor();
 assert.equal(await pAi.getByLabel(/^Item \d+ name$/).count(), 3);
 assert.equal(await pAi.getByLabel('Item 2 name').inputValue(), 'Porchetta');

@@ -1,7 +1,8 @@
 import { Camera, ClipboardPaste, ImageUp, Loader2, Sparkles } from 'lucide-react';
-import { useState, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import { aiReadReceipt } from '../lib/aiReceipt';
 import { readReceiptImage, type OcrProgress } from '../lib/ocr';
+import { placeCurrency } from '../lib/placeCurrency';
 import { parseReceipt, type ReceiptGuess, type ReceiptItem } from '../lib/receiptParse';
 import { Button, Modal, inputCls } from './ui';
 
@@ -20,12 +21,15 @@ export function ReceiptScanner({ currencyHints, onResult, onError }: { currencyH
   const [pasted, setPasted] = useState('');
   const [photo, setPhoto] = useState<File | null>(null);
   const [asking, setAsking] = useState(false);
+  const firstText = useRef('');
 
   const askAi = async () => {
     if (!photo) return;
     setAsking(true);
     try {
       const { guess, items } = await aiReadReceipt(photo);
+      // the first scan may have caught the address even if it couldn't read the prices
+      guess.currency ??= placeCurrency(firstText.current);
       onResult({ guess, items, text: items.map((i) => `${i.name}  ${i.amount}`).join('\n'), file: photo });
     } catch (e) {
       onError(e instanceof Error ? e.message : "AI couldn't read it.");
@@ -37,9 +41,11 @@ export function ReceiptScanner({ currencyHints, onResult, onError }: { currencyH
   const scan = async (file: File | undefined) => {
     if (!file) return;
     setPhoto(file);
+    firstText.current = '';
     setProgress({ stage: 'loading', progress: 0 });
     try {
       const text = await readReceiptImage(file, setProgress);
+      firstText.current = text;
       onResult({ guess: parseReceipt(text, { currencyHints }), text, file });
     } catch (e) {
       console.error('receipt scan failed', e);

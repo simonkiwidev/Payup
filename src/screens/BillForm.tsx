@@ -2,6 +2,7 @@ import { Calendar, Check, ChevronRight, Pencil, Plus, Trash2, User, UserPlus, Us
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Dropdown } from '../components/Dropdown';
+import { CurrencyButton } from '../components/CurrencyButton';
 import { CurrencyPicker } from '../components/pickers';
 import { NameDialog } from '../components/NamePrompt';
 import { findOrAdd } from '../components/AssignSheet';
@@ -89,6 +90,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
   const [receiptTotal, setReceiptTotal] = useState<number | null>(null);
   const [receipt, setReceipt] = useState<string | null | undefined>(undefined);
   const [pickCur, setPickCur] = useState(false);
+  const [curChanged, setCurChanged] = useState<{ from: string } | null>(null);
   const [scanNote, setScanNote] = useState<string | null>(null);
 
   // exchange rate (same behaviour as a normal expense)
@@ -209,7 +211,10 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
     const was = filled.current;
     const own = was.currency === currency ? was.ownCurrency : currency;
     const cur = ok && guess.currency && allCurrencies().includes(guess.currency) ? guess.currency : own;
-    if (cur !== currency) setCurrency(cur);
+    if (cur !== currency) {
+      setCurrency(cur);
+      setCurChanged({ from: currency });
+    }
     if (ok && guess.date) setDate(guess.date);
     const name = ok && guess.merchant && (!description.trim() || description === was.description) ? guess.merchant : description;
     if (name !== description) setDescription(name);
@@ -307,9 +312,7 @@ function Form({ groupId, existing, members, me }: { groupId: string; existing: E
             <input className={inputCls} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Dinner at Jumbo" maxLength={80} aria-label="Description" />
           </label>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setPickCur(true)} className="min-h-11 rounded-full bg-surface2 px-4 font-semibold" aria-label={`Currency ${currency}. Change`}>
-              {currency}
-            </button>
+            <CurrencyButton currency={currency} changed={curChanged} onClick={() => setPickCur(true)} className="min-h-11 rounded-full bg-surface2 px-4 font-semibold" />
             <label className="inline-flex min-h-11 items-center gap-2 rounded-full bg-surface2 px-4">
               <Calendar size={18} aria-hidden />
               <span className="sr-only">Date</span>

@@ -5,6 +5,7 @@
 import { auth } from './firebase';
 import { straightPhoto } from './ocr';
 import { currencySymbol } from './money';
+import { placeCurrency } from './placeCurrency';
 import { misread, receiptDate, type ReceiptGuess } from './receiptParse';
 import type { ReceiptItem } from './receiptParse';
 
@@ -86,13 +87,14 @@ export function fromAi(data: unknown): AiReading {
   // the tax proves the items are right, so a total that's one look-alike digit out (432.64 for 432.84) was misread
   const sum = items.reduce((a, i) => a + cents(i.amount), 0);
   if (total && itemsAddUp && misread(sum, cents(total))) total = (sum / 100).toFixed(2);
+  const place = typeof d.place_text === 'string' ? d.place_text.slice(0, 500) : '';
   const currency = words(d.currency, 3).toUpperCase();
   return {
     guess: {
       total: total && !total.startsWith('-') ? total : undefined,
       date: receiptDate(words(d.date, 10)),
-      // only if it's really printed: asked for a currency, AI tends to make one up
-      currency: /^[A-Z]{3}$/.test(currency) && printed(currency, words(d.currency_text, 20)) ? currency : undefined,
+      // only if it's really printed, or the address and tax number say so: asked for a currency, AI tends to make one up
+      currency: /^[A-Z]{3}$/.test(currency) && printed(currency, words(d.currency_text, 20)) ? currency : placeCurrency(place, words(d.currency_text, 20).includes('$')),
       merchant: words(d.merchant, 40) || undefined,
     },
     items,

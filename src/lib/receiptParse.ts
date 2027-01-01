@@ -3,6 +3,7 @@
  * the total, the date, the currency and the shop name.
  * The text usually comes from on-device OCR, so it allows for common misreads.
  */
+import { placeCurrency } from './placeCurrency';
 
 export interface ReceiptGuess {
   /** decimal string with '.' as separator, e.g. "1840.00" */
@@ -194,6 +195,8 @@ export function findCurrency(text: string, hints: string[] = []): string | undef
   }
   if (best) return best.code;
   if (/[\u0E00-\u0E7F]{3,}/.test(text)) return 'THB'; // Thai script
+  const place = placeCurrency(text);
+  if (place) return place;
   if (/\$/.test(text)) return hints.find((h) => DOLLARS.includes(h));
   return undefined;
 }

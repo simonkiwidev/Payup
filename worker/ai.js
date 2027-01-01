@@ -6,7 +6,7 @@
 export const MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-4-scout-17b-16e-instruct'];
 
 const PROMPT = `This is a photo of a shop or restaurant receipt. Reply with only JSON, no other text:
-{"merchant": string, "date": "YYYY-MM-DD" or "", "currency": 3-letter code or "", "currency_text": string, "total": number,
+{"merchant": string, "date": "YYYY-MM-DD" or "", "currency": 3-letter code or "", "currency_text": string, "place_text": string, "total": number,
  "items": [{"row": string, "qty": number, "name": string, "amount": number, "kind": "item" | "charge" | "discount"}]}
 "row" is the whole printed row copied from left to right, such as "2 CANNOLI 28.00". Write it first, then take the quantity, name and amount from it.
 "qty" is the number in the quantity column, usually at the far left. Check it on every row: many rows are more than 1. Names can start with letters that look like digits: a place called "io" prints "2 iO BEER 34.00", which is 2 of "iO BEER", not 10 beers.
@@ -14,6 +14,7 @@ const PROMPT = `This is a photo of a shop or restaurant receipt. Reply with only
 Do not list subtotal, total, cash, change or card payment lines. Copy the numbers exactly as printed.
 Go down the receipt one printed row at a time. The quantity, name and price of an item are on the same row: follow the row across, even if the paper is tilted, and never take a number from the row above or below.
 "currency_text" is the currency symbol or code exactly as printed. Many receipts don't print one: then leave "currency" and "currency_text" empty, and don't guess.
+"place_text" is the address, phone number, website and tax or business number (such as ABN, UEN or GST Reg No) exactly as printed, one per line. Leave out anything that isn't there.
 Before you answer, check that all the amounts add up to the total.`;
 
 const cents = (v) => Math.round((Number(String(v ?? '').replace(/[^\d.-]/g, '')) || 0) * 100);

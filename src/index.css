@@ -179,12 +179,25 @@
 .anim-fade {
   animation: fade-in 0.18s ease-out;
 }
+@keyframes pulse-twice {
+  25%,
+  75% {
+    transform: scale(1.18);
+  }
+  50% {
+    transform: scale(1);
+  }
+}
+.anim-pulse2 {
+  animation: pulse-twice 1.2s ease-in-out;
+}
 .anim-toast {
   animation: toast-in 0.2s ease-out;
 }
 @media (prefers-reduced-motion: reduce) {
   .anim-sheet,
   .anim-fade,
+  .anim-pulse2,
   .anim-toast {
     animation: none;
   }
